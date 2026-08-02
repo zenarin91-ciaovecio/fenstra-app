@@ -174,7 +174,7 @@ function calcolaPreventivoProgetto(p) {
   const totaleCategorie = mqCat.reduce((s, c) => s + c.valore * (parseFloat(p.prezziMq?.[c.categoria]) || 0), 0);
   const totaleExtra = (p.vociExtra || []).reduce((s, e) => s + (parseFloat(e.quantita) || 0) * (parseFloat(e.prezzoUnitario) || 0), 0);
   const totaleCosti = totaleCategorie + totaleExtra;
-  const margineImporto = totaleCategorie * ((parseFloat(p.margine) || 0) / 100);
+  const margineImporto = totaleCosti * ((parseFloat(p.margine) || 0) / 100);
   const totaleLordo = totaleCosti + margineImporto;
   const scontoImporto = totaleLordo * ((parseFloat(p.sconto) || 0) / 100);
   const margineNetto = margineImporto - scontoImporto;
@@ -1248,7 +1248,7 @@ export default function App() {
       totale: calcolo.totale,
       statoMateriali: statoMaterialiAggregato(p.ordiniCategoria),
       // stato materiali per categoria, senza esporre il nome del fornitore
-      materialiPerCategoria: buildOrdineSections(p.vani || [])
+      materialiPerCategoria: buildOrdineSections(p.vani || [], p.modoSopralluogo)
         .filter((g) => g.items.length > 0 || p.ordiniCategoria?.[g.categoria]?.fileOrdine || p.ordiniCategoria?.[g.categoria]?.flagMateriale)
         .map((g) => ({
           categoria: g.categoria,
@@ -1584,10 +1584,10 @@ export default function App() {
               />
             )}
             {tab === "preventivo" && (
-              <PreventivoTab cliente={progetto.cliente} mqPerCategoria={mqPerCategoria} prezziMq={progetto.prezziMq} setPrezziMq={setPrezziMq} margine={progetto.margine} setMargine={setMargine} sconto={progetto.sconto} setSconto={setSconto} vociExtra={progetto.vociExtra} setVociExtra={setVociExtra} calcolo={calcoloPreventivo} codiceCliente={progetto.codiceCliente} preventivoCliente={progetto.preventivoCliente} onCondividi={condividiConCliente} onVerifica={verificaAccettazioneCliente} condivisioneStato={condivisioneStato} onStampaCliente={() => setPrintSoloVendita(true)} onSalvaSopralluogo={() => setOpenId(null)} preventivoUfficiale={progetto.preventivoUfficiale} setPreventivoUfficiale={setPreventivoUfficiale} modificheNonCondivise={modificheNonCondivise} />
+              <PreventivoTab cliente={progetto.cliente} mqPerCategoria={mqPerCategoria} prezziMq={progetto.prezziMq} setPrezziMq={setPrezziMq} margine={progetto.margine} setMargine={setMargine} sconto={progetto.sconto} setSconto={setSconto} vociExtra={progetto.vociExtra} setVociExtra={setVociExtra} calcolo={calcoloPreventivo} codiceCliente={progetto.codiceCliente} preventivoCliente={progetto.preventivoCliente} onCondividi={condividiConCliente} onVerifica={verificaAccettazioneCliente} condivisioneStato={condivisioneStato} onStampaCliente={() => setPrintSoloVendita(true)} onSalvaSopralluogo={() => setOpenId(null)} preventivoUfficiale={progetto.preventivoUfficiale} setPreventivoUfficiale={setPreventivoUfficiale} modificheNonCondivise={modificheNonCondivise} modoSopralluogo={progetto.modoSopralluogo} />
             )}
             {confermato && tab === "ordine" && <OrdineTab vani={progetto.vani} cliente={progetto.cliente} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onStampaCategoria={setPrintFiltro} vociOrdineExtra={progetto.vociOrdineExtra} setVociOrdineExtra={setVociOrdineExtra} onSalva={() => setOpenId(null)} modoSopralluogo={progetto.modoSopralluogo} />}
-            {confermato && tab === "materiali" && <MaterialiTab vani={progetto.vani} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onSalva={() => setOpenId(null)} />}
+            {confermato && tab === "materiali" && <MaterialiTab vani={progetto.vani} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onSalva={() => setOpenId(null)} modoSopralluogo={progetto.modoSopralluogo} />}
             {confermato && tab === "cantiere" && <CantiereTab vani={progetto.vani} setVani={setVani} cantiere={progetto.cantiere} setCantiere={setCantiere} collaudo={progetto.collaudo} setCollaudo={setCollaudo} onSalva={() => setOpenId(null)} onStampaCollaudo={() => setPrintSoloCollaudo(true)} onStampaRiepilogo={() => setPrintSoloRiepilogo(true)} onLavoroCompletato={() => toggleCompletatoSeNonGia(progetto.id)} codicePosatori={progetto.codicePosatori} onCondividiPosatori={condividiConPosatori} onVerificaPosatori={verificaAggiornamentiPosatori} sincronizzazionePosatoriStato={sincronizzazionePosatoriStato} modoSopralluogo={progetto.modoSopralluogo} allegati={progetto.allegati} noteSopralluogo={progetto.noteSopralluogo} />}
           </main>
 
@@ -2481,7 +2481,7 @@ function VanoForm({ vano, onSave, onCancel, regoleDetrazioni }) {
 }
 
 // ---------- Preventivo ----------
-function PreventivoTab({ cliente, mqPerCategoria, prezziMq, setPrezziMq, margine, setMargine, sconto, setSconto, vociExtra, setVociExtra, calcolo, codiceCliente, preventivoCliente, onCondividi, onVerifica, condivisioneStato, onStampaCliente, onSalvaSopralluogo, preventivoUfficiale, setPreventivoUfficiale, modificheNonCondivise }) {
+function PreventivoTab({ cliente, mqPerCategoria, prezziMq, setPrezziMq, margine, setMargine, sconto, setSconto, vociExtra, setVociExtra, calcolo, codiceCliente, preventivoCliente, onCondividi, onVerifica, condivisioneStato, onStampaCliente, onSalvaSopralluogo, preventivoUfficiale, setPreventivoUfficiale, modificheNonCondivise, modoSopralluogo }) {
   function updPrezzo(categoria, val) {
     setPrezziMq({ [categoria]: val });
   }
@@ -2529,40 +2529,48 @@ function PreventivoTab({ cliente, mqPerCategoria, prezziMq, setPrezziMq, margine
         </button>
       </div>
 
-      {!haDati ? (
-        <div style={{ color: C.textDim, fontSize: 13, padding: 20, textAlign: "center", border: `1px dashed ${C.border}`, borderRadius: 10 }}>
-          Aggiungi prima i fori nella tab Sopralluogo.
-        </div>
-      ) : (
-        <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead>
-              <tr style={{ background: C.surface2, textAlign: "left" }}>
-                <th style={th}>Categoria</th><th style={th}>N. elementi</th><th style={th}>Quantità</th><th style={th}>Prezzo unitario (€)</th><th style={th}>Subtotale (€)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {mqPerCategoria.filter((c) => c.count > 0).map((c) => {
-                const prezzo = parseFloat(prezziMq?.[c.categoria]) || 0;
-                const subtotale = c.valore * prezzo;
-                return (
-                  <tr key={c.categoria} style={{ borderTop: `1px solid ${C.border}` }}>
-                    <td style={td}>{c.label}</td>
-                    <td style={{ ...td, color: C.textDim }}>{c.count}</td>
-                    <td style={{ ...td, fontFamily: "IBM Plex Mono", color: C.textDim }}>{c.valore.toFixed(2)} {c.unit}</td>
-                    <td style={td}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <input type="number" value={prezziMq?.[c.categoria] || ""} onChange={(e) => updPrezzo(c.categoria, e.target.value)}
-                          style={{ ...inputStyle, width: 90, padding: "5px 8px" }} placeholder="0" />
-                        <span style={{ fontSize: 11, color: C.textDim }}>/{c.unit}</span>
-                      </div>
-                    </td>
-                    <td style={{ ...td, fontFamily: "IBM Plex Mono" }}>€ {subtotale.toFixed(2)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+      {modoSopralluogo !== "cartaceo" && (
+        !haDati ? (
+          <div style={{ color: C.textDim, fontSize: 13, padding: 20, textAlign: "center", border: `1px dashed ${C.border}`, borderRadius: 10 }}>
+            Aggiungi prima i fori nella tab Sopralluogo.
+          </div>
+        ) : (
+          <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+              <thead>
+                <tr style={{ background: C.surface2, textAlign: "left" }}>
+                  <th style={th}>Categoria</th><th style={th}>N. elementi</th><th style={th}>Quantità</th><th style={th}>Prezzo unitario (€)</th><th style={th}>Subtotale (€)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mqPerCategoria.filter((c) => c.count > 0).map((c) => {
+                  const prezzo = parseFloat(prezziMq?.[c.categoria]) || 0;
+                  const subtotale = c.valore * prezzo;
+                  return (
+                    <tr key={c.categoria} style={{ borderTop: `1px solid ${C.border}` }}>
+                      <td style={td}>{c.label}</td>
+                      <td style={{ ...td, color: C.textDim }}>{c.count}</td>
+                      <td style={{ ...td, fontFamily: "IBM Plex Mono", color: C.textDim }}>{c.valore.toFixed(2)} {c.unit}</td>
+                      <td style={td}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <input type="number" value={prezziMq?.[c.categoria] || ""} onChange={(e) => updPrezzo(c.categoria, e.target.value)}
+                            style={{ ...inputStyle, width: 90, padding: "5px 8px" }} placeholder="0" />
+                          <span style={{ fontSize: 11, color: C.textDim }}>/{c.unit}</span>
+                        </div>
+                      </td>
+                      <td style={{ ...td, fontFamily: "IBM Plex Mono" }}>€ {subtotale.toFixed(2)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )
+      )}
+
+      {modoSopralluogo === "cartaceo" && (
+        <div style={{ fontSize: 12, color: C.textDim }}>
+          Sopralluogo cartaceo: nessuna categoria precompilata. Aggiungi le voci del preventivo manualmente qui sotto.
         </div>
       )}
 
@@ -2759,11 +2767,11 @@ const th = { padding: "10px 12px", fontFamily: "Oswald", fontSize: 11, textTrans
 const td = { padding: "10px 12px" };
 
 // ---------- Costruzione sezioni per categoria (condiviso tra tab e stampa) ----------
-function buildOrdineSections(vani) {
+function buildOrdineSections(vani, modoSopralluogo) {
   return [
     {
       key: "serramenti", categoria: "Serramento", title: "Serramenti",
-      items: vani,
+      items: modoSopralluogo === "cartaceo" ? [] : vani,
       columns: [
         ["Foro", (v) => `${v.numero} · ${v.ambiente}`],
         ["Tipo", (v) => tipoVisualizzato(v)],
@@ -2855,7 +2863,7 @@ function buildMailtoOrdine(sec, cliente, ord, vociCategoria) {
 }
 
 function OrdineTab({ vani, cliente, ordiniCategoria, setOrdiniCategoria, onStampaCategoria, vociOrdineExtra, setVociOrdineExtra, onSalva, modoSopralluogo }) {
-  const sections = buildOrdineSections(vani);
+  const sections = buildOrdineSections(vani, modoSopralluogo);
   const [caricandoFile, setCaricandoFile] = useState(null); // categoria in caricamento
   function addVoceExtra(categoria) {
     setVociOrdineExtra((prev) => [...(prev || []), { id: crypto.randomUUID(), categoria, descrizione: "", quantita: "", note: "" }]);
@@ -2980,8 +2988,8 @@ function OrdineTab({ vani, cliente, ordiniCategoria, setOrdiniCategoria, onStamp
 
 // ---------- Stato ordini / materiali ----------
 
-function MaterialiTab({ vani, ordiniCategoria, setOrdiniCategoria, onSalva }) {
-  const gruppi = buildOrdineSections(vani);
+function MaterialiTab({ vani, ordiniCategoria, setOrdiniCategoria, onSalva, modoSopralluogo }) {
+  const gruppi = buildOrdineSections(vani, modoSopralluogo);
   function updOrdine(categoria, patch) {
     setOrdiniCategoria((prev) => ({ ...prev, [categoria]: { ...(prev[categoria] || {}), ...patch } }));
   }
@@ -3080,7 +3088,7 @@ function statoMaterialiAggregato(ordiniCategoria) {
 }
 // true se ALMENO UNA categoria con materiali reali (dati digitali, file caricato o flag manuale) è ancora ferma a "Da ordinare"
 function haCategorieDaOrdinare(p) {
-  const gruppi = buildOrdineSections(p.vani || []).filter((g) => g.items.length > 0 || p.ordiniCategoria?.[g.categoria]?.fileOrdine || p.ordiniCategoria?.[g.categoria]?.flagMateriale);
+  const gruppi = buildOrdineSections(p.vani || [], p.modoSopralluogo).filter((g) => g.items.length > 0 || p.ordiniCategoria?.[g.categoria]?.fileOrdine || p.ordiniCategoria?.[g.categoria]?.flagMateriale);
   if (gruppi.length === 0) return false;
   return gruppi.some((g) => {
     const stato = p.ordiniCategoria?.[g.categoria]?.stato;
@@ -3105,6 +3113,29 @@ function categorieDiVano(v) {
 
 function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollaudo, onSalva, onStampaCollaudo, onStampaRiepilogo, onLavoroCompletato, codicePosatori, onCondividiPosatori, onVerificaPosatori, sincronizzazionePosatoriStato, modoSopralluogo, allegati, noteSopralluogo }) {
   const [mostraRiepilogo, setMostraRiepilogo] = useState(false);
+  const [caricandoFotoForo, setCaricandoFotoForo] = useState(null);
+  function nuovoForoCartaceo() {
+    setVani((prev) => [...prev, { ...emptyVano(), numero: `Foro ${prev.length + 1}` }]);
+  }
+  function rimuoviForoCartaceo(id) {
+    if (!window.confirm("Eliminare questo foro e le sue foto?")) return;
+    setVani((prev) => prev.filter((v) => v.id !== id));
+  }
+  async function handleFotoForoCartaceo(id, files) {
+    setCaricandoFotoForo(id);
+    try {
+      const nuove = await Promise.all(Array.from(files).map((f) => compressImage(f)));
+      setVani((prev) => prev.map((v) => (v.id === id ? { ...v, foto: [...(v.foto || []), ...nuove] } : v)));
+    } finally {
+      setCaricandoFotoForo(null);
+    }
+  }
+  function rimuoviFotoForoCartaceo(id, idx) {
+    setVani((prev) => prev.map((v) => (v.id === id ? { ...v, foto: v.foto.filter((_, i) => i !== idx) } : v)));
+  }
+  function aggiornaNoteForoCartaceo(id, note) {
+    setVani((prev) => prev.map((v) => (v.id === id ? { ...v, note } : v)));
+  }
   function handleAggiornaAgenda() {
     setCantiere({ agendaAggiornataIl: new Date().toISOString().slice(0, 10) });
   }
@@ -3257,23 +3288,44 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
             </div>
 
             <div>
-              <div style={{ fontFamily: "Oswald", fontSize: 12, textTransform: "uppercase", color: C.brass, marginBottom: 6 }}>Foto fori</div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                <div style={{ fontFamily: "Oswald", fontSize: 12, textTransform: "uppercase", color: C.brass }}>Foto fori</div>
+                <button onClick={nuovoForoCartaceo} style={{ display: "flex", alignItems: "center", gap: 5, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "6px 10px", cursor: "pointer", fontSize: 11 }}>
+                  <Plus size={12} /> Aggiungi foro
+                </button>
+              </div>
               {vani.length === 0 ? (
-                <div style={{ fontSize: 12, color: C.textDim }}>Nessun foro rilevato.</div>
+                <div style={{ fontSize: 12, color: C.textDim }}>Nessun foro ancora. Aggiungine uno con "Aggiungi foro".</div>
               ) : (
                 <div style={{ display: "grid", gap: 10 }}>
                   {vani.map((v) => (
-                    <div key={v.id}>
-                      <div style={{ fontFamily: "Oswald", fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{v.numero || "—"}</div>
-                      {(v.foto || []).length === 0 ? (
-                        <div style={{ fontSize: 12, color: C.textDim }}>Nessuna foto.</div>
-                      ) : (
-                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                          {v.foto.map((f, i) => (
-                            <img key={i} src={f} alt="" style={{ width: 90, height: 90, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }} />
-                          ))}
-                        </div>
-                      )}
+                    <div key={v.id} style={{ border: `1px solid ${C.border}`, borderRadius: 8, padding: 10 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                        <div style={{ fontFamily: "Oswald", fontSize: 13, fontWeight: 600 }}>{v.numero || "—"}</div>
+                        <button onClick={() => rimuoviForoCartaceo(v.id)} style={{ background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "5px 7px", cursor: "pointer" }}><Trash2 size={12} /></button>
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+                        {(v.foto || []).map((f, i) => (
+                          <div key={i} style={{ position: "relative", width: 90, height: 90 }}>
+                            <img src={f} alt="" style={{ width: 90, height: 90, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }} />
+                            <button onClick={() => rimuoviFotoForoCartaceo(v.id, i)} style={{ position: "absolute", top: -6, right: -6, background: C.red, border: "none", borderRadius: "50%", width: 18, height: 18, color: "white", cursor: "pointer", fontSize: 11, lineHeight: "18px" }}>×</button>
+                          </div>
+                        ))}
+                        <label style={{
+                          width: 90, height: 90, border: `1px dashed ${C.brass}`, borderRadius: 6, display: "flex",
+                          flexDirection: "column", alignItems: "center", justifyContent: "center", cursor: "pointer", color: C.brass, gap: 4,
+                        }}>
+                          {caricandoFotoForo === v.id ? <Loader2 size={16} /> : <Camera size={18} />}
+                          <span style={{ fontSize: 9 }}>Foto</span>
+                          <input type="file" accept="image/*" multiple capture="environment" onChange={(e) => { handleFotoForoCartaceo(v.id, e.target.files); e.target.value = ""; }} style={{ display: "none" }} />
+                        </label>
+                      </div>
+                      <input
+                        value={v.note || ""}
+                        onChange={(e) => aggiornaNoteForoCartaceo(v.id, e.target.value)}
+                        placeholder="Nota su questo foro..."
+                        style={{ ...inputStyle, fontSize: 12, padding: "6px 10px" }}
+                      />
                     </div>
                   ))}
                 </div>
@@ -3552,7 +3604,44 @@ function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerC
       <h1 style={{ fontFamily: "Oswald" }}>{titles[tab]}</h1>
       <p>Cliente: {cliente.nome || "—"} · Indirizzo: {cliente.indirizzo || "—"} · Telefono: {cliente.telefono || "—"} · Data: {cliente.data || "—"}</p>
 
-      {tab === "sopralluogo" && (
+      {tab === "sopralluogo" && modoSopralluogo === "cartaceo" && (
+        <div>
+          {noteSopralluogo && (
+            <div style={{ marginTop: 10 }}>
+              <h3 style={{ fontFamily: "Oswald", margin: "0 0 4px" }}>Note generali sopralluogo</h3>
+              <p style={{ fontSize: 12, margin: 0, whiteSpace: "pre-wrap" }}>{noteSopralluogo}</p>
+            </div>
+          )}
+          <h3 style={{ fontFamily: "Oswald", marginTop: 16, marginBottom: 6 }}>Quaderno di posa cartaceo</h3>
+          {(allegati || []).length === 0 ? (
+            <p style={{ fontSize: 12 }}>Nessuna foto caricata.</p>
+          ) : (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {allegati.filter((a) => a.immagine).map((a, i) => (
+                <img key={i} src={a.dati} alt="" style={{ width: 110, height: 110, objectFit: "cover", borderRadius: 4 }} />
+              ))}
+            </div>
+          )}
+          <h3 style={{ fontFamily: "Oswald", marginTop: 16, marginBottom: 6 }}>Foto fori</h3>
+          {vani.map((v) => (
+            <div key={v.id} style={{ marginTop: 10, breakInside: "avoid" }}>
+              <p style={{ fontSize: 13, fontWeight: 700, margin: "0 0 4px" }}>{v.numero || "—"}</p>
+              {v.note && <p style={{ fontSize: 12, margin: "0 0 4px", fontStyle: "italic" }}>Nota: {v.note}</p>}
+              {(v.foto || []).length === 0 ? (
+                <p style={{ fontSize: 12, margin: 0 }}>Nessuna foto.</p>
+              ) : (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {v.foto.map((f, i) => (
+                    <img key={i} src={f} alt="" style={{ width: 110, height: 110, objectFit: "cover", borderRadius: 4 }} />
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === "sopralluogo" && modoSopralluogo !== "cartaceo" && (
         <div>
           {vani.map((v) => (
             <div key={v.id} style={{ border: "1px solid #ccc", borderRadius: 6, padding: 12, marginTop: 12, breakInside: "avoid" }}>
@@ -3579,7 +3668,7 @@ function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerC
         </div>
       )}
 
-      {tab === "materiali" && buildOrdineSections(vani).map((g) => {
+      {tab === "materiali" && buildOrdineSections(vani, modoSopralluogo).map((g) => {
         const ord = ordiniCategoria?.[g.categoria] || {};
         return (
           <div key={g.categoria} style={{ marginTop: 16 }}>
@@ -3607,7 +3696,7 @@ function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerC
         );
       })}
 
-      {tab === "ordine" && buildOrdineSections(vani).filter((sec) => !soloCategoria || sec.categoria === soloCategoria).map((sec) => {
+      {tab === "ordine" && buildOrdineSections(vani, modoSopralluogo).filter((sec) => !soloCategoria || sec.categoria === soloCategoria).map((sec) => {
         const vociCategoria = (vociOrdineExtra || []).filter((v) => v.categoria === sec.categoria);
         return (
           <div key={sec.key} style={{ marginTop: 16 }}>
@@ -3739,6 +3828,7 @@ function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerC
           {vani.map((v) => (
             <div key={v.id} style={{ marginTop: 10, breakInside: "avoid" }}>
               <p style={{ fontSize: 13, fontWeight: 700, margin: "0 0 4px" }}>{v.numero || "—"}</p>
+              {v.note && <p style={{ fontSize: 12, margin: "0 0 4px", fontStyle: "italic" }}>Nota: {v.note}</p>}
               {(v.foto || []).length === 0 ? (
                 <p style={{ fontSize: 12, margin: 0 }}>Nessuna foto.</p>
               ) : (
