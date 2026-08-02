@@ -599,6 +599,13 @@ function ClientPortal({ codice }) {
   const [stato, setStato] = useState("carica"); // carica | ok | errore
   const [dati, setDati] = useState(null);
   const [firmaBozza, setFirmaBozza] = useState(null); // firma disegnata ma non ancora confermata
+  const [printSoloCollaudo, setPrintSoloCollaudo] = useState(false);
+  useEffect(() => {
+    if (printSoloCollaudo) {
+      const t = setTimeout(() => { apriPdfDaStampa().finally(() => setPrintSoloCollaudo(false)); }, 60);
+      return () => clearTimeout(t);
+    }
+  }, [printSoloCollaudo]);
 
   async function carica() {
     try {
@@ -665,6 +672,8 @@ function ClientPortal({ codice }) {
 
   return (
     <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, sans-serif" }}>
+      <style>{`${FONT_IMPORT} * { box-sizing: border-box; } input::placeholder, textarea::placeholder { color: #6b7075; } .print-area { display: none; }`}</style>
+      <style media="print">{`body { background: white !important; } .no-print { display: none !important; } .print-area { display: block !important; background: white !important; color: black !important; }`}</style>
       <header style={{ borderBottom: `1px solid ${C.border}`, padding: "16px 20px" }}>
         <div style={{ fontFamily: "Oswald", fontSize: 18, fontWeight: 600 }}>{dati.cliente?.nome || "Cliente"}</div>
         <div style={{ fontSize: 12, color: C.textDim }}>{dati.cliente?.indirizzo}</div>
@@ -797,7 +806,12 @@ function ClientPortal({ codice }) {
 
         {dati.collaudoPosizioni && dati.collaudoPosizioni.length > 0 && (
           <section>
-            <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", color: C.brass, margin: "0 0 10px" }}>Scheda collaudo</h3>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+              <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", color: C.brass, margin: 0 }}>Scheda collaudo</h3>
+              <button onClick={() => setPrintSoloCollaudo(true)} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
+                <Printer size={13} /> Stampa collaudo
+              </button>
+            </div>
             <div style={{ display: "grid", gap: 8 }}>
               {dati.collaudoPosizioni.map((pos, i) => (
                 <div key={i} style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, padding: 10 }}>
@@ -832,6 +846,23 @@ function ClientPortal({ codice }) {
           </section>
         )}
       </main>
+      <PrintDoc
+        tab="cantiere"
+        cliente={dati.cliente || {}}
+        vani={dati.collaudoPosizioni || []}
+        ordiniCategoria={{}}
+        vociOrdineExtra={[]}
+        mqPerCategoria={[]}
+        prezziMq={{}}
+        vociExtra={[]}
+        margine={0}
+        sconto={0}
+        calcolo={{ totaleCosti: 0, margineNetto: 0, scontoImporto: 0, totale: 0 }}
+        totale={0}
+        cantiere={{}}
+        collaudo={{ nomeCliente: dati.collaudoNomeCliente, data: dati.collaudoData, firma: dati.collaudoFirma }}
+        soloCollaudo={printSoloCollaudo}
+      />
     </div>
   );
 }
@@ -840,6 +871,21 @@ function PosatoriPortal({ codice }) {
   const [stato, setStato] = useState("carica"); // carica | ok | errore
   const [dati, setDati] = useState(null);
   const [salvataggioStato, setSalvataggioStato] = useState("");
+  const [printSoloCollaudo, setPrintSoloCollaudo] = useState(false);
+  const [printSoloRiepilogo, setPrintSoloRiepilogo] = useState(false);
+
+  useEffect(() => {
+    if (printSoloCollaudo) {
+      const t = setTimeout(() => { apriPdfDaStampa().finally(() => setPrintSoloCollaudo(false)); }, 60);
+      return () => clearTimeout(t);
+    }
+  }, [printSoloCollaudo]);
+  useEffect(() => {
+    if (printSoloRiepilogo) {
+      const t = setTimeout(() => { apriPdfDaStampa().finally(() => setPrintSoloRiepilogo(false)); }, 60);
+      return () => clearTimeout(t);
+    }
+  }, [printSoloRiepilogo]);
 
   async function carica() {
     try {
@@ -892,7 +938,8 @@ function PosatoriPortal({ codice }) {
 
   return (
     <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, sans-serif" }}>
-      <style>{`${FONT_IMPORT} * { box-sizing: border-box; } input::placeholder, textarea::placeholder { color: #6b7075; } input:focus, textarea:focus { border-color: ${C.brass} !important; }`}</style>
+      <style>{`${FONT_IMPORT} * { box-sizing: border-box; } input::placeholder, textarea::placeholder { color: #6b7075; } input:focus, textarea:focus { border-color: ${C.brass} !important; } .print-area { display: none; }`}</style>
+      <style media="print">{`body { background: white !important; } .no-print { display: none !important; } .print-area { display: block !important; background: white !important; color: black !important; }`}</style>
       <header style={{ borderBottom: `1px solid ${C.border}`, padding: "16px 20px", display: "flex", alignItems: "center", gap: 12 }}>
         <div style={{ width: 34, height: 34, borderRadius: 8, background: C.brass, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
           <HardHat size={18} color={C.bg} />
@@ -917,11 +964,30 @@ function PosatoriPortal({ codice }) {
           collaudo={dati.collaudo || {}}
           setCollaudo={setCollaudo}
           onSalva={() => setSalvataggioStato("Salvato ✓")}
-          onStampaCollaudo={() => apriPdfDaStampa()}
+          onStampaCollaudo={() => setPrintSoloCollaudo(true)}
+          onStampaRiepilogo={() => setPrintSoloRiepilogo(true)}
           onLavoroCompletato={() => salva({ completatoDaPosatori: true })}
         />
         {salvataggioStato && <div style={{ fontSize: 12, color: C.textDim, textAlign: "center", marginTop: 10 }}>{salvataggioStato}</div>}
       </main>
+      <PrintDoc
+        tab="cantiere"
+        cliente={dati.cliente || {}}
+        vani={dati.vani || []}
+        ordiniCategoria={{}}
+        vociOrdineExtra={[]}
+        mqPerCategoria={[]}
+        prezziMq={{}}
+        vociExtra={[]}
+        margine={0}
+        sconto={0}
+        calcolo={{ totaleCosti: 0, margineNetto: 0, scontoImporto: 0, totale: 0 }}
+        totale={0}
+        cantiere={dati.cantiere || {}}
+        collaudo={dati.collaudo || {}}
+        soloCollaudo={printSoloCollaudo}
+        soloRiepilogo={printSoloRiepilogo}
+      />
     </div>
   );
 }
@@ -1186,6 +1252,16 @@ export default function App() {
       snapshot.preventivoCliente = { ...progetto.preventivoCliente, statoCliente: "Inviato" };
     }
     try {
+      // non sovrascrivere una firma che il cliente ha già dato (vive su Supabase, non ancora
+      // arrivata nel nostro stato locale): se c'è, la preserviamo e la adottiamo anche qui
+      const remoto = await storage.get(`cliente:${codice}`, true);
+      if (remoto?.value) {
+        const datiRemoti = JSON.parse(remoto.value);
+        if (datiRemoti.preventivoCliente?.statoCliente === "Accettato" && snapshot.preventivoCliente?.statoCliente !== "Accettato") {
+          snapshot.preventivoCliente = datiRemoti.preventivoCliente;
+          updateProgetto(openId, (p) => ({ preventivoCliente: datiRemoti.preventivoCliente }));
+        }
+      }
       await storage.set(`cliente:${codice}`, JSON.stringify(snapshot), true);
       updateProgetto(openId, { ultimoSnapshotCondiviso: fingerprintSnapshot(snapshot) });
       setCondivisioneStato("Link aggiornato ✓");
@@ -1233,6 +1309,15 @@ export default function App() {
     }
     const snapshot = buildSnapshotPosatori({ ...progetto, codicePosatori: codice });
     try {
+      // non perdere un "lavoro completato" segnato dai posatori nel frattempo, e non ancora arrivato qui
+      const remoto = await storage.get(`posatori:${codice}`, true);
+      if (remoto?.value) {
+        const datiRemoti = JSON.parse(remoto.value);
+        if (datiRemoti.completatoDaPosatori && !snapshot.completatoDaPosatori) {
+          snapshot.completatoDaPosatori = true;
+          toggleCompletatoSeNonGia(progetto.id);
+        }
+      }
       await storage.set(`posatori:${codice}`, JSON.stringify(snapshot), true);
       updateProgetto(openId, { ultimoSnapshotPosatoriCondiviso: JSON.stringify(snapshot) });
       setSincronizzazionePosatoriStato("Link aggiornato ✓");
@@ -1308,6 +1393,14 @@ export default function App() {
       return () => clearTimeout(t);
     }
   }, [printSoloCollaudo]);
+
+  const [printSoloRiepilogo, setPrintSoloRiepilogo] = useState(false);
+  useEffect(() => {
+    if (printSoloRiepilogo) {
+      const t = setTimeout(() => { apriPdfDaStampa().finally(() => setPrintSoloRiepilogo(false)); }, 60);
+      return () => clearTimeout(t);
+    }
+  }, [printSoloRiepilogo]);
 
   const mqPerCategoria = useMemo(() => (progetto ? calcolaQuantitaPerCategoria(progetto.vani) : []), [progetto]);
   const calcoloPreventivo = useMemo(() => {
@@ -1455,10 +1548,10 @@ export default function App() {
             )}
             {confermato && tab === "ordine" && <OrdineTab vani={progetto.vani} cliente={progetto.cliente} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onStampaCategoria={setPrintFiltro} vociOrdineExtra={progetto.vociOrdineExtra} setVociOrdineExtra={setVociOrdineExtra} onSalva={() => setOpenId(null)} />}
             {confermato && tab === "materiali" && <MaterialiTab vani={progetto.vani} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onSalva={() => setOpenId(null)} />}
-            {confermato && tab === "cantiere" && <CantiereTab vani={progetto.vani} setVani={setVani} cantiere={progetto.cantiere} setCantiere={setCantiere} collaudo={progetto.collaudo} setCollaudo={setCollaudo} onSalva={() => setOpenId(null)} onStampaCollaudo={() => setPrintSoloCollaudo(true)} onLavoroCompletato={() => toggleCompletatoSeNonGia(progetto.id)} codicePosatori={progetto.codicePosatori} onCondividiPosatori={condividiConPosatori} onVerificaPosatori={verificaAggiornamentiPosatori} sincronizzazionePosatoriStato={sincronizzazionePosatoriStato} />}
+            {confermato && tab === "cantiere" && <CantiereTab vani={progetto.vani} setVani={setVani} cantiere={progetto.cantiere} setCantiere={setCantiere} collaudo={progetto.collaudo} setCollaudo={setCollaudo} onSalva={() => setOpenId(null)} onStampaCollaudo={() => setPrintSoloCollaudo(true)} onStampaRiepilogo={() => setPrintSoloRiepilogo(true)} onLavoroCompletato={() => toggleCompletatoSeNonGia(progetto.id)} codicePosatori={progetto.codicePosatori} onCondividiPosatori={condividiConPosatori} onVerificaPosatori={verificaAggiornamentiPosatori} sincronizzazionePosatoriStato={sincronizzazionePosatoriStato} />}
           </main>
 
-          <PrintDoc tab={tab} cliente={progetto.cliente} vani={progetto.vani} ordiniCategoria={progetto.ordiniCategoria} vociOrdineExtra={progetto.vociOrdineExtra} mqPerCategoria={mqPerCategoria} prezziMq={progetto.prezziMq} vociExtra={progetto.vociExtra} margine={progetto.margine} sconto={progetto.sconto} calcolo={calcoloPreventivo} totale={totale} cantiere={progetto.cantiere} collaudo={progetto.collaudo} soloCategoria={printFiltro} soloVendita={printSoloVendita} soloCollaudo={printSoloCollaudo} />
+          <PrintDoc tab={tab} cliente={progetto.cliente} vani={progetto.vani} ordiniCategoria={progetto.ordiniCategoria} vociOrdineExtra={progetto.vociOrdineExtra} mqPerCategoria={mqPerCategoria} prezziMq={progetto.prezziMq} vociExtra={progetto.vociExtra} margine={progetto.margine} sconto={progetto.sconto} calcolo={calcoloPreventivo} totale={totale} cantiere={progetto.cantiere} collaudo={progetto.collaudo} soloCategoria={printFiltro} soloVendita={printSoloVendita} soloCollaudo={printSoloCollaudo} soloRiepilogo={printSoloRiepilogo} />
         </>
       )}
     </div>
@@ -1636,18 +1729,13 @@ function Home({ progetti, apri, nuovo, elimina, toggleConferma, aggiornaNoteRapi
       {view === "documenti" && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ fontSize: 12, color: C.textDim, marginBottom: 4 }}>
-            Modelli del quaderno di posa cartaceo, da stampare e portare in cantiere per il sopralluogo.
+            Modello del quaderno di posa cartaceo, da stampare e portare in cantiere per il sopralluogo.
           </div>
           {[
             {
-              nome: "Quaderno di posa — versione completa",
-              desc: "Una pagina per foro, con tutti i dettagli tecnici (finiture, maniglia, accessori). Più margine di errore, meno fori per pagina.",
-              file: "fenstra-quaderno-versione-completa.pdf",
-            },
-            {
               nome: "Quaderno di posa — versione snella",
-              desc: "Pagina cantiere unica per le finiture comuni + 2 fori per pagina. Più compatta, adatta a cantieri con molte aperture.",
-              file: "fenstra-quaderno-versione-snella.pdf",
+              desc: "Pagina cantiere unica per le finiture comuni + 2 fori per pagina. Compatta, adatta a cantieri con molte aperture.",
+              file: "/fenstra-quaderno-di-posa-snella.pdf",
             },
           ].map((doc) => (
             <div key={doc.file} style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: 14, display: "flex", alignItems: "center", gap: 14 }}>
@@ -1658,10 +1746,11 @@ function Home({ progetti, apri, nuovo, elimina, toggleConferma, aggiornaNoteRapi
                 <div style={{ fontFamily: "Oswald", fontSize: 14, fontWeight: 600 }}>{doc.nome}</div>
                 <div style={{ fontSize: 11, color: C.textDim, marginTop: 2 }}>{doc.desc}</div>
               </div>
-              {/* In produzione: href verso il file reale caricato in storage */}
               <a
-                href={`#${doc.file}`}
-                onClick={(e) => e.preventDefault()}
+                href={doc.file}
+                download
+                target="_blank"
+                rel="noopener noreferrer"
                 style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", fontSize: 12, cursor: "pointer", textDecoration: "none", flexShrink: 0 }}
               >
                 <Download size={14} /> Scarica PDF
@@ -2964,7 +3053,7 @@ function categorieDiVano(v) {
   return cats;
 }
 
-function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollaudo, onSalva, onStampaCollaudo, onLavoroCompletato, codicePosatori, onCondividiPosatori, onVerificaPosatori, sincronizzazionePosatoriStato }) {
+function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollaudo, onSalva, onStampaCollaudo, onStampaRiepilogo, onLavoroCompletato, codicePosatori, onCondividiPosatori, onVerificaPosatori, sincronizzazionePosatoriStato }) {
   const [mostraRiepilogo, setMostraRiepilogo] = useState(false);
   function handleAggiornaAgenda() {
     setCantiere({ agendaAggiornataIl: new Date().toISOString().slice(0, 10) });
@@ -3070,9 +3159,16 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
       <section style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", color: C.brass, margin: 0 }}>Scheda riepilogo sopralluogo</h3>
-          <button onClick={() => setMostraRiepilogo((v) => !v)} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
-            {mostraRiepilogo ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {mostraRiepilogo ? "Nascondi" : "Mostra"} dettagli posizioni
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            {onStampaRiepilogo && (
+              <button onClick={onStampaRiepilogo} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
+                <Printer size={14} /> Apri PDF
+              </button>
+            )}
+            <button onClick={() => setMostraRiepilogo((v) => !v)} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
+              {mostraRiepilogo ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {mostraRiepilogo ? "Nascondi" : "Mostra"} dettagli posizioni
+            </button>
+          </div>
         </div>
         <div style={{ fontSize: 11, color: C.textDim, marginTop: 8 }}>Tutti i dettagli raccolti al sopralluogo, posizione per posizione — colori, vetro, ferramenta, accessori.</div>
 
@@ -3333,7 +3429,7 @@ function SignaturePad({ value, onChange }) {
 // ---------- Print doc (semplice, condiviso) ----------
 
 // ---------- Print doc (semplice, condiviso) ----------
-function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerCategoria, prezziMq, vociExtra, margine, sconto, calcolo, totale, cantiere, collaudo, soloCategoria, soloVendita, soloCollaudo }) {
+function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerCategoria, prezziMq, vociExtra, margine, sconto, calcolo, totale, cantiere, collaudo, soloCategoria, soloVendita, soloCollaudo, soloRiepilogo }) {
   const titles = {
     preventivo: soloVendita ? "PREVENTIVO CLIENTE" : "PREVENTIVO ISTANTANEO",
     ordine: "ORDINE FORNITORE",
@@ -3492,7 +3588,7 @@ function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerC
         </table>
       )}
 
-      {tab === "cantiere" && !soloCollaudo && (
+      {tab === "cantiere" && !soloCollaudo && !soloRiepilogo && (
         <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 16 }}>
           <thead>
             <tr><th style={ptd}>Foro</th><th style={ptd}>Serramento</th><th style={ptd}>Misure</th><th style={ptd}>Montato</th></tr>
@@ -3508,6 +3604,36 @@ function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerC
             ))}
           </tbody>
         </table>
+      )}
+
+      {tab === "cantiere" && soloRiepilogo && (
+        <div style={{ marginTop: 16 }}>
+          <h2 style={{ fontFamily: "Oswald" }}>Scheda riepilogo sopralluogo</h2>
+          {vani.map((v) => (
+            <div key={v.id} style={{ marginTop: 14, paddingTop: 10, borderTop: "1px solid #ccc" }}>
+              <h3 style={{ fontFamily: "Oswald", margin: "0 0 6px" }}>{v.numero} · {v.ambiente}</h3>
+              <p style={{ fontSize: 12, margin: "2px 0" }}>
+                Tipo: {tipoVisualizzato(v)} · Misure: {v.larghezza}×{v.altezza} mm · Materiale: {v.materiale} · Colore: {v.colore || "—"}
+              </p>
+              <p style={{ fontSize: 12, margin: "2px 0" }}>
+                Vetro: {v.vetro || "—"} · Apertura: {v.apertoLato}{v.numAnte ? ` · ${v.numAnte} ante` : ""}
+              </p>
+              <p style={{ fontSize: 12, margin: "2px 0" }}>
+                Ferramenta: {v.ferramenta}{v.coloreFerramenta ? ` (${v.coloreFerramenta})` : ""} · Maniglia: {v.tipoManiglia} · h. {v.altezzaManiglia}
+              </p>
+              <p style={{ fontSize: 12, margin: "2px 0" }}>
+                Coprifili: int. {v.coprifiliInterni || "—"} / est. {v.coprifiliEsterni || "—"}
+                {v.smontaggioVecchio === "Sì" ? " · Smontaggio vecchio serramento incluso" : ""}
+              </p>
+              {v.note && <p style={{ fontSize: 12, margin: "2px 0", fontStyle: "italic" }}>Nota: {v.note}</p>}
+              {v.cassonetto?.presente && <p style={{ fontSize: 12, margin: "2px 0" }}>Cassonetto: {v.cassonetto.larghezza}×{v.cassonetto.altezza}×{v.cassonetto.profondita} mm, {v.cassonetto.materiale}, {v.cassonetto.colore}</p>}
+              {v.cellini?.presente && <p style={{ fontSize: 12, margin: "2px 0" }}>Cellini: {v.cellini.larghezza}×{v.cellini.altezza} mm, {v.cellini.colore}, {v.cellini.modello}</p>}
+              {v.tapparelle?.presente && <p style={{ fontSize: 12, margin: "2px 0" }}>Tapparelle: {v.tapparelle.larghezza}×{v.tapparelle.altezza} mm, {v.tapparelle.colore}</p>}
+              {v.zanzariere?.presente && <p style={{ fontSize: 12, margin: "2px 0" }}>Zanzariere: {v.zanzariere.larghezza}×{v.zanzariere.altezza} mm, {v.zanzariere.colore}, {v.zanzariere.modello}, scorrimento {v.zanzariere.scorrimento}</p>}
+              {v.scuri?.presente && <p style={{ fontSize: 12, margin: "2px 0" }}>Scuri: {v.scuri.larghezza}×{v.scuri.altezza} mm, {v.scuri.colore}, {v.scuri.modello}</p>}
+            </div>
+          ))}
+        </div>
       )}
 
       {tab === "preventivo" && !soloVendita && (
@@ -3530,12 +3656,12 @@ function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerC
 
           <h2 style={{ fontFamily: "Oswald", marginTop: soloCollaudo ? 0 : 24 }}>Collaudo — posizioni installate</h2>
           {vani.map((v) => (
-            <div key={v.id} style={{ marginTop: 10, fontSize: 12, breakInside: "avoid" }}>
-              <strong>{v.numero} — {v.ambiente}</strong>: {categorieDiVano(v).join(", ")}
-              {v.noteMontaggio ? ` · Note: ${v.noteMontaggio}` : ""}
-              {(v.fotoCantiere || []).length > 0 && (
+            <div key={v.id || v.numero} style={{ marginTop: 10, fontSize: 12, breakInside: "avoid" }}>
+              <strong>{v.numero} — {v.ambiente}</strong>: {(v.categorie || categorieDiVano(v)).join(", ")}
+              {(v.noteMontaggio || v.note) ? ` · Note: ${v.noteMontaggio || v.note}` : ""}
+              {((v.fotoCantiere || v.foto) || []).length > 0 && (
                 <div style={{ display: "flex", gap: 6, marginTop: 4 }}>
-                  {v.fotoCantiere.map((f, i) => (
+                  {(v.fotoCantiere || v.foto).map((f, i) => (
                     <img key={i} src={f} alt="" style={{ width: 70, height: 70, objectFit: "cover", borderRadius: 4 }} />
                   ))}
                 </div>
