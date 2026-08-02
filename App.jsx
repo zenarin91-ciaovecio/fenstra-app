@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { storage } from "./storage.js";
+import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
 import {
   Plus, Trash2, Printer, Ruler, ClipboardList, Package,
   HardHat, CheckCircle2, Circle, X, Building2, Loader2,
@@ -196,6 +198,7 @@ function normalizeProgettiArray(progettiGrezzi) {
     noteSopralluogo: p.noteSopralluogo || "",
     preventivoUfficiale: p.preventivoUfficiale || null,
     ultimoSnapshotCondiviso: p.ultimoSnapshotCondiviso || null,
+    ultimoSnapshotPosatoriCondiviso: p.ultimoSnapshotPosatoriCondiviso || null,
     cantiere: { ...emptyProgetto().cantiere, ...(p.cantiere || {}) },
     collaudo: { ...emptyProgetto().collaudo, ...(p.collaudo || {}) },
     codiceCliente: p.codiceCliente || "",
@@ -268,6 +271,7 @@ function emptyProgetto() {
     preventivoCliente: { statoCliente: "Non inviato", firma: null, dataFirma: "" },
     preventivoUfficiale: null,
     ultimoSnapshotCondiviso: null,
+    ultimoSnapshotPosatoriCondiviso: null,
   };
 }
 
@@ -313,7 +317,52 @@ function leggiAllegato(file) {
   });
 }
 
-// ---------- Piccolo disegno tecnico del vano ----------
+// ---------- Genera un vero file PDF dalla sezione stampabile e lo apre in una nuova scheda ----------
+// (prima si apriva direttamente la finestra di stampa del sistema: ora si crea un PDF vero,
+// che si apre nel visualizzatore del browser; da lì l'utente stampa o salva come preferisce)
+// La finestra si apre SUBITO (in modo sincrono, nello stesso istante del tocco/click): sui telefoni
+// (soprattutto iPhone/Safari) il browser blocca le finestre aperte dopo un'attesa, anche breve.
+async function apriPdfDaStampa() {
+  const finestra = window.open("", "_blank");
+  const nodo = document.querySelector(".print-area");
+  if (!nodo) { if (finestra) finestra.close(); return; }
+  try {
+    const canvas = await html2canvas(nodo, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
+    const pdf = new jsPDF({ unit: "pt", format: "a4" });
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const imgWidth = pageWidth;
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+    const imgData = canvas.toDataURL("image/jpeg", 0.92);
+    let heightLeft = imgHeight;
+    let position = 0;
+    pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+    while (heightLeft > 0) {
+      position -= pageHeight;
+      pdf.addPage();
+      pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+    }
+    const blob = pdf.output("blob");
+    const url = URL.createObjectURL(blob);
+    if (finestra && !finestra.closed) {
+      finestra.location.href = url;
+    } else {
+      // il browser ha comunque bloccato la finestra: scarichiamo il file come alternativa
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "documento.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  } catch (e) {
+    if (finestra && !finestra.closed) finestra.close();
+  }
+}
+
+
 function VanoDiagram({ larghezza, altezza, numAnte, tipo, apertoLato }) {
   const w = 120, h = 90, pad = 22;
   const ratio = larghezza && altezza ? Math.min(larghezza / altezza, 2) : 1;
@@ -539,6 +588,7 @@ function ImpostazioniDetrazioni({ regole, setRegole, onChiudi, onEsportaBackup, 
 function ClientPortal({ codice }) {
   const [stato, setStato] = useState("carica"); // carica | ok | errore
   const [dati, setDati] = useState(null);
+  const [firmaBozza, setFirmaBozza] = useState(null); // firma disegnata ma non ancora confermata
 
   async function carica() {
     try {
@@ -693,8 +743,25 @@ function ClientPortal({ codice }) {
             </div>
           ) : (
             <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: 14 }}>
-              <p style={{ fontSize: 13, color: C.textDim, marginTop: 0 }}>Firma qui sotto per accettare il preventivo.</p>
-              <SignaturePad value={null} onChange={(v) => { if (v) firma(v); }} />
+              <p style={{ fontSize: 13, color: C.textDim, marginTop: 0 }}>Firma qui sotto, poi conferma con il tasto qui a fianco per accettare il preventivo.</p>
+              <SignaturePad value={firmaBozza} onChange={(v) => setFirmaBozza(v)} />
+              <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+                <button
+                  onClick={() => firmaBozza && firma(firmaBozza)}
+                  disabled={!firmaBozza}
+                  style={{
+                    display: "flex", alignItems: "center", gap: 6,
+                    background: firmaBozza ? C.brass : C.surface2,
+                    color: firmaBozza ? C.bg : C.textDim,
+                    border: `1px solid ${firmaBozza ? C.brass : C.border}`,
+                    borderRadius: 6, padding: "10px 16px", cursor: firmaBozza ? "pointer" : "not-allowed",
+                    fontFamily: "Oswald", fontWeight: 600, fontSize: 13,
+                  }}
+                >
+                  <CheckCircle2 size={15} /> Conferma firma
+                </button>
+                {!firmaBozza && <span style={{ fontSize: 11, color: C.textDim }}>Disegna prima la firma qui sopra</span>}
+              </div>
             </div>
           )}
         </section>
@@ -840,7 +907,7 @@ function PosatoriPortal({ codice }) {
           collaudo={dati.collaudo || {}}
           setCollaudo={setCollaudo}
           onSalva={() => setSalvataggioStato("Salvato ✓")}
-          onStampaCollaudo={() => window.print()}
+          onStampaCollaudo={() => apriPdfDaStampa()}
           onLavoroCompletato={() => salva({ completatoDaPosatori: true })}
         />
         {salvataggioStato && <div style={{ fontSize: 12, color: C.textDim, textAlign: "center", marginTop: 10 }}>{salvataggioStato}</div>}
@@ -1035,12 +1102,11 @@ export default function App() {
   function rimuoviFotoVano(id, idx) {
     setVani((prev) => prev.map((v) => (v.id === id ? { ...v, foto: v.foto.filter((_, i) => i !== idx) } : v)));
   }
-  const setMateriali = (val) => updateProgetto(openId, (p) => ({ materiali: typeof val === "function" ? val(p.materiali) : val }));
+  const setOrdiniCategoria = (val) => updateProgetto(openId, (p) => ({ ordiniCategoria: typeof val === "function" ? val(p.ordiniCategoria) : val }));
   const setMargine = (val) => updateProgetto(openId, (p) => ({ margine: typeof val === "function" ? val(p.margine) : val }));
   const setSconto = (val) => updateProgetto(openId, (p) => ({ sconto: typeof val === "function" ? val(p.sconto) : val }));
   const setPrezziMq = (val) => updateProgetto(openId, (p) => ({ prezziMq: { ...p.prezziMq, ...(typeof val === "function" ? val(p.prezziMq) : val) } }));
   const setCantiere = (val) => updateProgetto(openId, (p) => ({ cantiere: { ...p.cantiere, ...(typeof val === "function" ? val(p.cantiere) : val) } }));
-  const setOrdiniCategoria = (val) => updateProgetto(openId, (p) => ({ ordiniCategoria: typeof val === "function" ? val(p.ordiniCategoria) : val }));
   const setVociExtra = (val) => updateProgetto(openId, (p) => ({ vociExtra: typeof val === "function" ? val(p.vociExtra) : val }));
   const setVociOrdineExtra = (val) => updateProgetto(openId, (p) => ({ vociOrdineExtra: typeof val === "function" ? val(p.vociOrdineExtra) : val }));
   const setAllegati = (val) => updateProgetto(openId, (p) => ({ allegati: typeof val === "function" ? val(p.allegati) : val }));
@@ -1068,8 +1134,8 @@ export default function App() {
       totale: calcolo.totale,
       statoMateriali: statoMaterialiAggregato(p.ordiniCategoria),
       // stato materiali per categoria, senza esporre il nome del fornitore
-      materialiPerCategoria: raggruppaMaterialiPerCategoria(p.materiali || [])
-        .filter((g) => g.items.length > 0)
+      materialiPerCategoria: buildOrdineSections(p.vani || [])
+        .filter((g) => g.items.length > 0 || p.ordiniCategoria?.[g.categoria]?.fileOrdine)
         .map((g) => ({
           categoria: g.categoria,
           stato: p.ordiniCategoria?.[g.categoria]?.stato || "Da ordinare",
@@ -1158,6 +1224,7 @@ export default function App() {
     const snapshot = buildSnapshotPosatori({ ...progetto, codicePosatori: codice });
     try {
       await storage.set(`posatori:${codice}`, JSON.stringify(snapshot), true);
+      updateProgetto(openId, { ultimoSnapshotPosatoriCondiviso: JSON.stringify(snapshot) });
       setSincronizzazionePosatoriStato("Link aggiornato ✓");
     } catch (e) {
       setSincronizzazionePosatoriStato("Errore nel salvataggio condiviso, riprova.");
@@ -1187,10 +1254,31 @@ export default function App() {
     }
   }
 
+  // stessa logica già usata per il cliente: se il link posatori esiste ed è cambiato qualcosa
+  // sul lato nostro (fori, cantiere, collaudo), lo ripubblichiamo da soli poco dopo l'ultima modifica
+  const modifichePosatoriNonCondivise = useMemo(() => {
+    if (!progetto?.codicePosatori) return false;
+    const snap = buildSnapshotPosatori(progetto);
+    return JSON.stringify(snap) !== progetto.ultimoSnapshotPosatoriCondiviso;
+  }, [progetto]);
+  useEffect(() => {
+    if (!progetto?.codicePosatori || !modifichePosatoriNonCondivise) return;
+    const t = setTimeout(() => { condividiConPosatori(); }, 2000);
+    return () => clearTimeout(t);
+  }, [modifichePosatoriNonCondivise, progetto?.codicePosatori]);
+
+  // e viceversa: mentre il progetto è aperto, controlliamo ogni 20 secondi se i posatori
+  // hanno aggiornato qualcosa dal loro link (foto, fori montati, collaudo, completamento)
+  useEffect(() => {
+    if (!progetto?.codicePosatori) return;
+    const interval = setInterval(() => { verificaAggiornamentiPosatori(); }, 20000);
+    return () => clearInterval(interval);
+  }, [progetto?.codicePosatori]);
+
   const [printFiltro, setPrintFiltro] = useState(null);
   useEffect(() => {
     if (printFiltro) {
-      const t = setTimeout(() => window.print(), 60);
+      const t = setTimeout(() => apriPdfDaStampa(), 60);
       const reset = () => setPrintFiltro(null);
       window.addEventListener("afterprint", reset, { once: true });
       return () => clearTimeout(t);
@@ -1200,7 +1288,7 @@ export default function App() {
   const [printSoloVendita, setPrintSoloVendita] = useState(false);
   useEffect(() => {
     if (printSoloVendita) {
-      const t = setTimeout(() => window.print(), 60);
+      const t = setTimeout(() => apriPdfDaStampa(), 60);
       const reset = () => setPrintSoloVendita(false);
       window.addEventListener("afterprint", reset, { once: true });
       return () => clearTimeout(t);
@@ -1210,7 +1298,7 @@ export default function App() {
   const [printSoloCollaudo, setPrintSoloCollaudo] = useState(false);
   useEffect(() => {
     if (printSoloCollaudo) {
-      const t = setTimeout(() => window.print(), 60);
+      const t = setTimeout(() => apriPdfDaStampa(), 60);
       const reset = () => setPrintSoloCollaudo(false);
       window.addEventListener("afterprint", reset, { once: true });
       return () => clearTimeout(t);
@@ -1361,12 +1449,12 @@ export default function App() {
             {tab === "preventivo" && (
               <PreventivoTab cliente={progetto.cliente} mqPerCategoria={mqPerCategoria} prezziMq={progetto.prezziMq} setPrezziMq={setPrezziMq} margine={progetto.margine} setMargine={setMargine} sconto={progetto.sconto} setSconto={setSconto} vociExtra={progetto.vociExtra} setVociExtra={setVociExtra} calcolo={calcoloPreventivo} codiceCliente={progetto.codiceCliente} preventivoCliente={progetto.preventivoCliente} onCondividi={condividiConCliente} onVerifica={verificaAccettazioneCliente} condivisioneStato={condivisioneStato} onStampaCliente={() => setPrintSoloVendita(true)} onSalvaSopralluogo={() => setOpenId(null)} preventivoUfficiale={progetto.preventivoUfficiale} setPreventivoUfficiale={setPreventivoUfficiale} modificheNonCondivise={modificheNonCondivise} />
             )}
-            {confermato && tab === "ordine" && <OrdineTab vani={progetto.vani} cliente={progetto.cliente} ordiniCategoria={progetto.ordiniCategoria} onStampaCategoria={setPrintFiltro} vociOrdineExtra={progetto.vociOrdineExtra} setVociOrdineExtra={setVociOrdineExtra} onSalva={() => setOpenId(null)} />}
-            {confermato && tab === "materiali" && <MaterialiTab vani={progetto.vani} materiali={progetto.materiali} setMateriali={setMateriali} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onSalva={() => setOpenId(null)} />}
+            {confermato && tab === "ordine" && <OrdineTab vani={progetto.vani} cliente={progetto.cliente} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onStampaCategoria={setPrintFiltro} vociOrdineExtra={progetto.vociOrdineExtra} setVociOrdineExtra={setVociOrdineExtra} onSalva={() => setOpenId(null)} />}
+            {confermato && tab === "materiali" && <MaterialiTab vani={progetto.vani} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onSalva={() => setOpenId(null)} />}
             {confermato && tab === "cantiere" && <CantiereTab vani={progetto.vani} setVani={setVani} cantiere={progetto.cantiere} setCantiere={setCantiere} collaudo={progetto.collaudo} setCollaudo={setCollaudo} onSalva={() => setOpenId(null)} onStampaCollaudo={() => setPrintSoloCollaudo(true)} onLavoroCompletato={() => toggleCompletatoSeNonGia(progetto.id)} codicePosatori={progetto.codicePosatori} onCondividiPosatori={condividiConPosatori} onVerificaPosatori={verificaAggiornamentiPosatori} sincronizzazionePosatoriStato={sincronizzazionePosatoriStato} />}
           </main>
 
-          <PrintDoc tab={tab} cliente={progetto.cliente} vani={progetto.vani} materiali={progetto.materiali} ordiniCategoria={progetto.ordiniCategoria} vociOrdineExtra={progetto.vociOrdineExtra} mqPerCategoria={mqPerCategoria} prezziMq={progetto.prezziMq} vociExtra={progetto.vociExtra} margine={progetto.margine} sconto={progetto.sconto} calcolo={calcoloPreventivo} totale={totale} cantiere={progetto.cantiere} collaudo={progetto.collaudo} soloCategoria={printFiltro} soloVendita={printSoloVendita} soloCollaudo={printSoloCollaudo} />
+          <PrintDoc tab={tab} cliente={progetto.cliente} vani={progetto.vani} ordiniCategoria={progetto.ordiniCategoria} vociOrdineExtra={progetto.vociOrdineExtra} mqPerCategoria={mqPerCategoria} prezziMq={progetto.prezziMq} vociExtra={progetto.vociExtra} margine={progetto.margine} sconto={progetto.sconto} calcolo={calcoloPreventivo} totale={totale} cantiere={progetto.cantiere} collaudo={progetto.collaudo} soloCategoria={printFiltro} soloVendita={printSoloVendita} soloCollaudo={printSoloCollaudo} />
         </>
       )}
     </div>
@@ -2053,7 +2141,7 @@ function SopralluogoTab({ cliente, setCliente, vani, editing, setEditing, saveVa
           )}
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button onClick={() => window.print()} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
+          <button onClick={() => apriPdfDaStampa()} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
             <Printer size={14} /> Stampa riepilogo
           </button>
           <button onClick={onSalvaSopralluogo} style={{ background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 14px", cursor: "pointer", fontFamily: "Oswald", fontWeight: 600, fontSize: 12 }}>
@@ -2266,6 +2354,15 @@ function PreventivoTab({ cliente, mqPerCategoria, prezziMq, setPrezziMq, margine
   }
   const haDati = mqPerCategoria.some((c) => c.count > 0);
 
+  function eliminaPreventivoIstantaneo() {
+    if (!window.confirm("Eliminare il preventivo istantaneo? Prezzi, sconto e voci extra verranno azzerati. L'azione non è reversibile.")) return;
+    const reset = {};
+    mqPerCategoria.forEach((c) => { reset[c.categoria] = ""; });
+    setPrezziMq(reset);
+    setSconto(0);
+    setVociExtra([]);
+  }
+
   function addVoce() {
     setVociExtra((prev) => [...prev, { id: crypto.randomUUID(), descrizione: "", quantita: 1, prezzoUnitario: "" }]);
   }
@@ -2294,7 +2391,7 @@ function PreventivoTab({ cliente, mqPerCategoria, prezziMq, setPrezziMq, margine
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <h2 style={{ fontFamily: "Oswald", fontSize: 14, textTransform: "uppercase", color: C.brass, margin: 0 }}>Preventivo istantaneo</h2>
-        <button onClick={() => window.print()} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
+        <button onClick={() => apriPdfDaStampa()} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
           <Printer size={14} /> Stampa / PDF
         </button>
       </div>
@@ -2412,6 +2509,12 @@ function PreventivoTab({ cliente, mqPerCategoria, prezziMq, setPrezziMq, margine
             <span style={{ fontFamily: "Oswald", fontSize: 26, fontWeight: 600, color: C.brass }}>€ {calcolo.totale.toFixed(2)}</span>
           </div>
         </div>
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <button onClick={eliminaPreventivoIstantaneo} style={{ display: "flex", alignItems: "center", gap: 6, background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "8px 14px", cursor: "pointer", fontSize: 12 }}>
+          <Trash2 size={13} /> Elimina preventivo istantaneo
+        </button>
       </div>
 
       <section style={{ background: C.surface, border: `1px solid ${C.brassDim}`, borderRadius: 10, padding: 16 }}>
@@ -2618,8 +2721,9 @@ function buildMailtoOrdine(sec, cliente, ord, vociCategoria) {
   return `mailto:?subject=${subject}&body=${encodeURIComponent(corpo)}`;
 }
 
-function OrdineTab({ vani, cliente, ordiniCategoria, onStampaCategoria, vociOrdineExtra, setVociOrdineExtra, onSalva }) {
+function OrdineTab({ vani, cliente, ordiniCategoria, setOrdiniCategoria, onStampaCategoria, vociOrdineExtra, setVociOrdineExtra, onSalva }) {
   const sections = buildOrdineSections(vani);
+  const [caricandoFile, setCaricandoFile] = useState(null); // categoria in caricamento
   function addVoceExtra(categoria) {
     setVociOrdineExtra((prev) => [...(prev || []), { id: crypto.randomUUID(), categoria, descrizione: "", quantita: "", note: "" }]);
   }
@@ -2629,16 +2733,31 @@ function OrdineTab({ vani, cliente, ordiniCategoria, onStampaCategoria, vociOrdi
   function removeVoceExtra(id) {
     setVociOrdineExtra((prev) => prev.filter((v) => v.id !== id));
   }
+  async function handleFileOrdine(categoria, file) {
+    if (!file) return;
+    setCaricandoFile(categoria);
+    try {
+      const allegato = await leggiAllegato(file);
+      setOrdiniCategoria((prev) => ({
+        ...prev,
+        [categoria]: { ...(prev[categoria] || {}), fileOrdine: { ...allegato, caricatoIl: new Date().toISOString().slice(0, 10) } },
+      }));
+    } finally {
+      setCaricandoFile(null);
+    }
+  }
+  function rimuoviFileOrdine(categoria) {
+    setOrdiniCategoria((prev) => ({ ...prev, [categoria]: { ...(prev[categoria] || {}), fileOrdine: null } }));
+  }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <h2 style={{ fontFamily: "Oswald", fontSize: 14, textTransform: "uppercase", color: C.brass, margin: 0 }}>Ordine fornitore</h2>
-        <button onClick={() => { onStampaCategoria(null); setTimeout(() => window.print(), 0); }} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
+        <button onClick={() => { onStampaCategoria(null); setTimeout(() => apriPdfDaStampa(), 0); }} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
           <Printer size={14} /> Stampa tutto
         </button>
       </div>
       {sections.map((sec) => {
-        const ord = ordiniCategoria?.[sec.categoria];
         const vociCategoria = (vociOrdineExtra || []).filter((v) => v.categoria === sec.categoria);
         return (
           <section key={sec.key}>
@@ -2649,12 +2768,26 @@ function OrdineTab({ vani, cliente, ordiniCategoria, onStampaCategoria, vociOrdi
               {sec.items.length > 0 && (
                 <div style={{ display: "flex", gap: 6 }}>
                   <button onClick={() => onStampaCategoria(sec.categoria)} style={{ display: "flex", alignItems: "center", gap: 5, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "5px 9px", cursor: "pointer", fontSize: 11 }}>
-                    <Printer size={12} /> Stampa
+                    <Printer size={12} /> Apri PDF
                   </button>
-                  <a href={buildMailtoOrdine(sec, cliente, ord, vociCategoria)} style={{ display: "flex", alignItems: "center", gap: 5, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "5px 9px", cursor: "pointer", fontSize: 11, textDecoration: "none" }}>
-                    <Share2 size={12} /> Condividi
-                  </a>
                 </div>
+              )}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, flexWrap: "wrap" }}>
+              {ordiniCategoria?.[sec.categoria]?.fileOrdine ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 8, background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, padding: "6px 10px", fontSize: 11 }}>
+                  <FileText size={13} color={C.brass} />
+                  <a href={ordiniCategoria[sec.categoria].fileOrdine.dati} download={ordiniCategoria[sec.categoria].fileOrdine.nome} style={{ color: C.text, textDecoration: "underline" }}>
+                    {ordiniCategoria[sec.categoria].fileOrdine.nome}
+                  </a>
+                  <span style={{ color: C.textDim }}>caricato il {ordiniCategoria[sec.categoria].fileOrdine.caricatoIl}</span>
+                  <button onClick={() => rimuoviFileOrdine(sec.categoria)} style={{ background: "transparent", border: "none", color: C.red, cursor: "pointer", display: "flex" }}><X size={13} /></button>
+                </div>
+              ) : (
+                <label style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px dashed ${C.border}`, color: C.textDim, borderRadius: 6, padding: "6px 10px", cursor: "pointer", fontSize: 11 }}>
+                  {caricandoFile === sec.categoria ? <Loader2 size={12} /> : <ImagePlus size={12} />} Carica file ordine (foto/PDF)
+                  <input type="file" accept="image/*,.pdf" style={{ display: "none" }} onChange={(e) => { handleFileOrdine(sec.categoria, e.target.files[0]); e.target.value = ""; }} />
+                </label>
               )}
             </div>
             {sec.items.length === 0 ? (
@@ -2709,122 +2842,80 @@ function OrdineTab({ vani, cliente, ordiniCategoria, onStampaCategoria, vociOrdi
 }
 
 // ---------- Stato ordini / materiali ----------
-function generaMateriali(vani) {
-  const items = [];
-  vani.forEach((v) => {
-    items.push({ vanoId: v.id, categoria: "Serramento", descrizione: `${tipoVisualizzato(v)} ${v.materiale} ${v.larghezza}×${v.altezza}mm ${v.colore || ""}`.trim() });
-    if (v.cassonetto?.presente) items.push({ vanoId: v.id, categoria: "Cassonetto", descrizione: `${v.cassonetto.larghezza}×${v.cassonetto.altezza}×${v.cassonetto.profondita}mm ${v.cassonetto.materiale} ${v.cassonetto.colore}`.trim() });
-    if (v.cellini?.presente) items.push({ vanoId: v.id, categoria: "Cellini", descrizione: `${v.cellini.larghezza}×${v.cellini.altezza}mm ${v.cellini.modello} ${v.cellini.colore}`.trim() });
-    if (v.tapparelle?.presente) items.push({ vanoId: v.id, categoria: "Tapparelle", descrizione: `${v.tapparelle.larghezza}×${v.tapparelle.altezza}mm ${v.tapparelle.colore} ${v.tapparelle.note}`.trim() });
-    if (v.zanzariere?.presente) items.push({ vanoId: v.id, categoria: "Zanzariere", descrizione: `${v.zanzariere.larghezza}×${v.zanzariere.altezza}mm ${v.zanzariere.colore} ${v.zanzariere.modello} (${v.zanzariere.scorrimento})`.trim() });
-    if (v.scuri?.presente) items.push({ vanoId: v.id, categoria: "Scuri", descrizione: `${v.scuri.larghezza}×${v.scuri.altezza}mm ${v.scuri.modello} ${v.scuri.colore}`.trim() });
-  });
-  return items;
-}
 
-const CATEGORIE_ORDINE = ["Serramento", "Cassonetto", "Cellini", "Tapparelle", "Zanzariere", "Scuri"];
-
-function raggruppaMaterialiPerCategoria(materiali) {
-  return CATEGORIE_ORDINE.map((categoria) => ({
-    categoria,
-    items: materiali.filter((m) => m.categoria === categoria),
-  }));
-}
-
-function MaterialiTab({ vani, materiali, setMateriali, ordiniCategoria, setOrdiniCategoria, onSalva }) {
-  function sincronizza() {
-    const generati = generaMateriali(vani);
-    setMateriali((prev) => {
-      const chiaviEsistenti = new Set(prev.map((m) => `${m.vanoId}|${m.categoria}`));
-      const nuovi = generati
-        .filter((g) => !chiaviEsistenti.has(`${g.vanoId}|${g.categoria}`))
-        .map((g) => ({ id: crypto.randomUUID(), ...g }));
-      return [...prev, ...nuovi];
-    });
-  }
-  function removeItem(id) {
-    setMateriali((prev) => prev.filter((m) => m.id !== id));
-  }
-  function vanoLabel(vanoId) {
-    const v = vani.find((v) => v.id === vanoId);
-    return v ? `${v.numero} · ${v.ambiente}` : "—";
-  }
+function MaterialiTab({ vani, ordiniCategoria, setOrdiniCategoria, onSalva }) {
+  const gruppi = buildOrdineSections(vani);
   function updOrdine(categoria, patch) {
     setOrdiniCategoria((prev) => ({ ...prev, [categoria]: { ...(prev[categoria] || {}), ...patch } }));
   }
-
-  const gruppi = raggruppaMaterialiPerCategoria(materiali);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
         <h2 style={{ fontFamily: "Oswald", fontSize: 14, textTransform: "uppercase", color: C.brass, margin: 0 }}>Stato ordini materiali</h2>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={sincronizza} style={{ display: "flex", alignItems: "center", gap: 6, background: C.brass, border: "none", color: C.bg, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12, fontFamily: "Oswald", fontWeight: 600 }}>
-            <Plus size={14} /> Aggiorna da fori
-          </button>
-          <button onClick={() => window.print()} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
-            <Printer size={14} /> Stampa / PDF
-          </button>
-        </div>
+        <button onClick={() => apriPdfDaStampa()} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
+          <Printer size={14} /> Stampa / PDF
+        </button>
       </div>
 
-      {materiali.length === 0 ? (
-        <div style={{ color: C.textDim, fontSize: 13, padding: 20, textAlign: "center", border: `1px dashed ${C.border}`, borderRadius: 10 }}>
-          Nessun materiale in lista. Premi "Aggiorna da fori" per generarla dai fori rilevati.
-        </div>
-      ) : (
-        gruppi.map((g) => {
-          const ord = ordiniCategoria?.[g.categoria] || { fornitore: "", stato: "Da ordinare", dataArrivo: "" };
-          return (
-            <section key={g.categoria}>
-              <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", color: C.textDim, margin: "0 0 8px", display: "flex", alignItems: "center", gap: 8 }}>
-                {g.categoria} <span style={{ color: C.brass, fontFamily: "IBM Plex Mono", fontSize: 11 }}>({g.items.length})</span>
-              </h3>
-              {g.items.length === 0 ? (
-                <div style={{ color: C.textDim, fontSize: 12, padding: 14, border: `1px dashed ${C.border}`, borderRadius: 8 }}>Nessun elemento in questa categoria.</div>
-              ) : (
-                <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: "hidden" }}>
-                  <div style={{ background: C.surface2, padding: 12, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, borderBottom: `1px solid ${C.border}` }}>
-                    <Field label="Fornitore">
-                      <input style={inputStyle} value={ord.fornitore} onChange={(e) => updOrdine(g.categoria, { fornitore: e.target.value })} placeholder="Nome fornitore" />
-                    </Field>
-                    <Field label="Arrivo previsto">
-                      <input type="date" style={inputStyle} value={ord.dataArrivo} onChange={(e) => updOrdine(g.categoria, { dataArrivo: e.target.value })} />
-                    </Field>
-                    <div>
-                      <Field label="Stato ordine">
-                        <select style={inputStyle} value={ord.stato} onChange={(e) => updOrdine(g.categoria, { stato: e.target.value, aggiornatoIl: new Date().toISOString().slice(0, 10) })}>
-                          {STATI_ORDINE.map((s) => <option key={s}>{s}</option>)}
-                        </select>
-                      </Field>
-                      {ord.aggiornatoIl && <div style={{ fontSize: 10, color: C.textDim, marginTop: 4 }}>Aggiornato il {ord.aggiornatoIl}</div>}
-                    </div>
-                  </div>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                    <thead>
-                      <tr style={{ background: C.surface, textAlign: "left" }}>
-                        <th style={th}>Foro</th><th style={th}>Descrizione</th><th style={th}></th>
+      {gruppi.map((g) => {
+        const ord = ordiniCategoria?.[g.categoria] || { fornitore: "", stato: "Da ordinare", dataArrivo: "" };
+        const fileOrdine = ord.fileOrdine;
+        return (
+          <section key={g.categoria}>
+            <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", color: C.textDim, margin: "0 0 8px", display: "flex", alignItems: "center", gap: 8 }}>
+              {g.categoria} <span style={{ color: C.brass, fontFamily: "IBM Plex Mono", fontSize: 11 }}>({g.items.length})</span>
+            </h3>
+            <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: "hidden" }}>
+              <div style={{ background: C.surface2, padding: 12, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, borderBottom: `1px solid ${C.border}` }}>
+                <Field label="Fornitore">
+                  <input style={inputStyle} value={ord.fornitore} onChange={(e) => updOrdine(g.categoria, { fornitore: e.target.value })} placeholder="Nome fornitore" />
+                </Field>
+                <Field label="Arrivo previsto">
+                  <input type="date" style={inputStyle} value={ord.dataArrivo} onChange={(e) => updOrdine(g.categoria, { dataArrivo: e.target.value })} />
+                </Field>
+                <div>
+                  <Field label="Stato ordine">
+                    <select style={inputStyle} value={ord.stato} onChange={(e) => updOrdine(g.categoria, { stato: e.target.value, aggiornatoIl: new Date().toISOString().slice(0, 10) })}>
+                      {STATI_ORDINE.map((s) => <option key={s}>{s}</option>)}
+                    </select>
+                  </Field>
+                  {ord.aggiornatoIl && <div style={{ fontSize: 10, color: C.textDim, marginTop: 4 }}>Aggiornato il {ord.aggiornatoIl}</div>}
+                </div>
+              </div>
+
+              {g.items.length > 0 ? (
+                // sopralluogo digitale: resoconto dai dati dei fori
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: C.surface, textAlign: "left" }}>
+                      {g.columns.map(([label]) => <th key={label} style={th}>{label}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {g.items.map((v) => (
+                      <tr key={v.id} style={{ borderTop: `1px solid ${C.border}` }}>
+                        {g.columns.map(([label, fn]) => <td key={label} style={td}>{fn(v)}</td>)}
                       </tr>
-                    </thead>
-                    <tbody>
-                      {g.items.map((m) => (
-                        <tr key={m.id} style={{ borderTop: `1px solid ${C.border}` }}>
-                          <td style={td}>{vanoLabel(m.vanoId)}</td>
-                          <td style={{ ...td, fontSize: 12, color: C.textDim }}>{m.descrizione}</td>
-                          <td style={td}>
-                            <button onClick={() => removeItem(m.id)} style={{ background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "5px 7px", cursor: "pointer" }}><Trash2 size={12} /></button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                    ))}
+                  </tbody>
+                </table>
+              ) : fileOrdine ? (
+                // sopralluogo cartaceo: mostriamo il file caricato in Ordine fornitore
+                <div style={{ padding: 14, display: "flex", alignItems: "center", gap: 10 }}>
+                  <FileText size={16} color={C.brass} />
+                  <a href={fileOrdine.dati} download={fileOrdine.nome} style={{ color: C.text, fontSize: 13, textDecoration: "underline" }}>{fileOrdine.nome}</a>
+                  <span style={{ fontSize: 11, color: C.textDim }}>caricato il {fileOrdine.caricatoIl}</span>
+                </div>
+              ) : (
+                <div style={{ color: C.textDim, fontSize: 12, padding: 14 }}>
+                  Nessun elemento in questa categoria. Se il sopralluogo è cartaceo, carica il file ordine dal tab "Ordine fornitore".
                 </div>
               )}
-            </section>
-          );
-        })
-      )}
+            </div>
+          </section>
+        );
+      })}
 
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <button onClick={onSalva} style={{ background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "10px 20px", cursor: "pointer", fontFamily: "Oswald", fontWeight: 600, fontSize: 13 }}>
@@ -2844,9 +2935,9 @@ function statoMaterialiAggregato(ordiniCategoria) {
   if (stati.some((s) => s === "Ordinato" || s === "Consegnato")) return "Ordinato";
   return "Da ordinare";
 }
-// true se ALMENO UNA categoria con materiali reali è ancora ferma a "Da ordinare" (anche se altre sono più avanti)
+// true se ALMENO UNA categoria con materiali reali (dati digitali o file caricato) è ancora ferma a "Da ordinare"
 function haCategorieDaOrdinare(p) {
-  const gruppi = raggruppaMaterialiPerCategoria(p.materiali || []).filter((g) => g.items.length > 0);
+  const gruppi = buildOrdineSections(p.vani || []).filter((g) => g.items.length > 0 || p.ordiniCategoria?.[g.categoria]?.fileOrdine);
   if (gruppi.length === 0) return false;
   return gruppi.some((g) => {
     const stato = p.ordiniCategoria?.[g.categoria]?.stato;
@@ -2895,7 +2986,7 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
         <h2 style={{ fontFamily: "Oswald", fontSize: 14, textTransform: "uppercase", color: C.brass, margin: 0 }}>
           Scheda cantiere — {montati}/{vani.length} montati
         </h2>
-        <button onClick={() => window.print()} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
+        <button onClick={() => apriPdfDaStampa()} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
           <Printer size={14} /> Stampa / PDF
         </button>
       </div>
@@ -3238,7 +3329,7 @@ function SignaturePad({ value, onChange }) {
 // ---------- Print doc (semplice, condiviso) ----------
 
 // ---------- Print doc (semplice, condiviso) ----------
-function PrintDoc({ tab, cliente, vani, materiali, ordiniCategoria, vociOrdineExtra, mqPerCategoria, prezziMq, vociExtra, margine, sconto, calcolo, totale, cantiere, collaudo, soloCategoria, soloVendita, soloCollaudo }) {
+function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerCategoria, prezziMq, vociExtra, margine, sconto, calcolo, totale, cantiere, collaudo, soloCategoria, soloVendita, soloCollaudo }) {
   const titles = {
     preventivo: soloVendita ? "PREVENTIVO CLIENTE" : "PREVENTIVO ISTANTANEO",
     ordine: "ORDINE FORNITORE",
@@ -3278,29 +3369,29 @@ function PrintDoc({ tab, cliente, vani, materiali, ordiniCategoria, vociOrdineEx
         </div>
       )}
 
-      {tab === "materiali" && raggruppaMaterialiPerCategoria(materiali).map((g) => {
+      {tab === "materiali" && buildOrdineSections(vani).map((g) => {
         const ord = ordiniCategoria?.[g.categoria] || {};
         return (
           <div key={g.categoria} style={{ marginTop: 16 }}>
             <h3 style={{ fontFamily: "Oswald" }}>{g.categoria}</h3>
             <p style={{ fontSize: 12 }}>Fornitore: {ord.fornitore || "—"} · Stato: {ord.stato || "—"}{ord.aggiornatoIl ? ` (agg. il ${ord.aggiornatoIl})` : ""} · Arrivo previsto: {ord.dataArrivo || "—"}</p>
-            {g.items.length === 0 ? <p style={{ fontSize: 12 }}>Nessun elemento.</p> : (
+            {g.items.length > 0 ? (
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
-                  <tr><th style={ptd}>Foro</th><th style={ptd}>Descrizione</th></tr>
+                  <tr>{g.columns.map(([label]) => <th key={label} style={ptd}>{label}</th>)}</tr>
                 </thead>
                 <tbody>
-                  {g.items.map((m) => {
-                    const v = vani.find((vv) => vv.id === m.vanoId);
-                    return (
-                      <tr key={m.id}>
-                        <td style={ptd}>{v ? `${v.numero} — ${v.ambiente}` : "—"}</td>
-                        <td style={ptd}>{m.descrizione}</td>
-                      </tr>
-                    );
-                  })}
+                  {g.items.map((v) => (
+                    <tr key={v.id}>
+                      {g.columns.map(([label, fn]) => <td key={label} style={ptd}>{fn(v)}</td>)}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
+            ) : ord.fileOrdine ? (
+              <p style={{ fontSize: 12 }}>Ordine cartaceo: file "{ord.fileOrdine.nome}" caricato il {ord.fileOrdine.caricatoIl}.</p>
+            ) : (
+              <p style={{ fontSize: 12 }}>Nessun elemento.</p>
             )}
           </div>
         );
