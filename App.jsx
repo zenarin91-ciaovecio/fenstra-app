@@ -3138,6 +3138,9 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
   function aggiornaNoteForoManuale(id, note) {
     setVani((prev) => prev.map((v) => (v.id === id ? { ...v, note } : v)));
   }
+  function aggiornaAmbienteForoManuale(id, ambiente) {
+    setVani((prev) => prev.map((v) => (v.id === id ? { ...v, ambiente } : v)));
+  }
   function handleAggiornaAgenda() {
     setCantiere({ agendaAggiornataIl: new Date().toISOString().slice(0, 10) });
   }
@@ -3302,9 +3305,17 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
                 <div style={{ display: "grid", gap: 10 }}>
                   {vani.map((v) => (
                     <div key={v.id} style={{ border: `1px solid ${C.border}`, borderRadius: 8, padding: 10 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                        <div style={{ fontFamily: "Oswald", fontSize: 13, fontWeight: 600 }}>{v.numero || "—"}</div>
-                        <button onClick={() => rimuoviForoManuale(v.id)} style={{ background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "5px 7px", cursor: "pointer" }}><Trash2 size={12} /></button>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, gap: 8 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+                          <div style={{ fontFamily: "Oswald", fontSize: 13, fontWeight: 600, whiteSpace: "nowrap" }}>{v.numero || "—"}</div>
+                          <input
+                            value={v.ambiente || ""}
+                            onChange={(e) => aggiornaAmbienteForoManuale(v.id, e.target.value)}
+                            placeholder="Nome vano/ambiente"
+                            style={{ ...inputStyle, fontSize: 12, padding: "5px 8px", flex: 1, minWidth: 80 }}
+                          />
+                        </div>
+                        <button onClick={() => rimuoviForoManuale(v.id)} style={{ background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "5px 7px", cursor: "pointer", flexShrink: 0 }}><Trash2 size={12} /></button>
                       </div>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
                         {(v.foto || []).map((f, i) => (
@@ -3423,8 +3434,17 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
                 {v.montato ? <CheckCircle2 size={26} /> : <Circle size={26} />}
               </button>
               <div style={{ flex: 1, minWidth: 220 }}>
-                <div style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 15, textDecoration: v.montato ? "line-through" : "none", color: v.montato ? C.textDim : C.text }}>
-                  {v.numero} · {v.ambiente}
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                  <div style={{ fontFamily: "Oswald", fontWeight: 600, fontSize: 15, textDecoration: v.montato ? "line-through" : "none", color: v.montato ? C.textDim : C.text, whiteSpace: "nowrap" }}>
+                    {v.numero}
+                  </div>
+                  <input
+                    value={v.ambiente || ""}
+                    onChange={(e) => aggiornaAmbienteForoManuale(v.id, e.target.value)}
+                    placeholder="Nome vano/ambiente"
+                    style={{ ...inputStyle, fontSize: 13, padding: "5px 8px", flex: 1, minWidth: 100 }}
+                  />
+                  <button onClick={() => rimuoviForoManuale(v.id)} title="Elimina questo foro" style={{ background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "5px 7px", cursor: "pointer", flexShrink: 0 }}><Trash2 size={13} /></button>
                 </div>
                 <div style={{ fontSize: 12, color: C.textDim, fontFamily: "IBM Plex Mono" }}>{tipoVisualizzato(v)} · {v.larghezza}×{v.altezza} mm · lato {v.apertoLato}</div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
