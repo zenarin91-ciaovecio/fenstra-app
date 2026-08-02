@@ -322,6 +322,38 @@ function leggiAllegato(file) {
 // che si apre nel visualizzatore del browser; da lì l'utente stampa o salva come preferisce)
 // La finestra si apre SUBITO (in modo sincrono, nello stesso istante del tocco/click): sui telefoni
 // (soprattutto iPhone/Safari) il browser blocca le finestre aperte dopo un'attesa, anche breve.
+// ---------- Apre un allegato caricato (preventivo ufficiale, file ordine, quaderno, ecc.) ----------
+// I file caricati vengono salvati come base64 (data-URI): aprirli così direttamente non è affidabile
+// su alcuni browser mobile. Li trasformiamo in un file vero (blob) prima di aprirli, ed apriamo la
+// finestra SUBITO (come per i PDF generati) per non farla bloccare dal browser sui telefoni.
+function apriAllegato(allegato) {
+  if (!allegato?.dati) return;
+  const finestra = window.open("", "_blank");
+  try {
+    const [meta, base64] = allegato.dati.split(",");
+    const mimeMatch = meta.match(/data:(.*?);base64/);
+    const mime = mimeMatch ? mimeMatch[1] : (allegato.tipo || "application/octet-stream");
+    const byteChars = atob(base64);
+    const byteNumbers = new Array(byteChars.length);
+    for (let i = 0; i < byteChars.length; i++) byteNumbers[i] = byteChars.charCodeAt(i);
+    const byteArray = new Uint8Array(byteNumbers);
+    const blob = new Blob([byteArray], { type: mime });
+    const url = URL.createObjectURL(blob);
+    if (finestra && !finestra.closed) {
+      finestra.location.href = url;
+    } else {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = allegato.nome || "file";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+  } catch (e) {
+    if (finestra && !finestra.closed) finestra.close();
+  }
+}
+
 async function apriPdfDaStampa() {
   const finestra = window.open("", "_blank");
   const nodo = document.querySelector(".print-area");
@@ -744,7 +776,7 @@ function ClientPortal({ codice }) {
                 <div style={{ fontSize: 13 }}>{dati.preventivoUfficiale.nome}</div>
                 <div style={{ fontSize: 11, color: C.textDim }}>Caricato il {dati.preventivoUfficiale.caricatoIl}</div>
               </div>
-              <a href={dati.preventivoUfficiale.dati} download={dati.preventivoUfficiale.nome} style={{ background: C.brass, color: C.bg, borderRadius: 6, padding: "8px 14px", fontSize: 12, textDecoration: "none", fontFamily: "Oswald", fontWeight: 600 }}>
+              <a href="#" onClick={(e) => { e.preventDefault(); apriAllegato(dati.preventivoUfficiale); }} style={{ background: C.brass, color: C.bg, borderRadius: 6, padding: "8px 14px", fontSize: 12, textDecoration: "none", fontFamily: "Oswald", fontWeight: 600, cursor: "pointer" }}>
                 Apri
               </a>
             </div>
@@ -967,6 +999,9 @@ function PosatoriPortal({ codice }) {
           onStampaCollaudo={() => setPrintSoloCollaudo(true)}
           onStampaRiepilogo={() => setPrintSoloRiepilogo(true)}
           onLavoroCompletato={() => salva({ completatoDaPosatori: true })}
+          modoSopralluogo={dati.modoSopralluogo}
+          allegati={dati.allegati}
+          noteSopralluogo={dati.noteSopralluogo}
         />
         {salvataggioStato && <div style={{ fontSize: 12, color: C.textDim, textAlign: "center", marginTop: 10 }}>{salvataggioStato}</div>}
       </main>
@@ -987,6 +1022,9 @@ function PosatoriPortal({ codice }) {
         collaudo={dati.collaudo || {}}
         soloCollaudo={printSoloCollaudo}
         soloRiepilogo={printSoloRiepilogo}
+        modoSopralluogo={dati.modoSopralluogo}
+        allegati={dati.allegati}
+        noteSopralluogo={dati.noteSopralluogo}
       />
     </div>
   );
@@ -1211,7 +1249,7 @@ export default function App() {
       statoMateriali: statoMaterialiAggregato(p.ordiniCategoria),
       // stato materiali per categoria, senza esporre il nome del fornitore
       materialiPerCategoria: buildOrdineSections(p.vani || [])
-        .filter((g) => g.items.length > 0 || p.ordiniCategoria?.[g.categoria]?.fileOrdine)
+        .filter((g) => g.items.length > 0 || p.ordiniCategoria?.[g.categoria]?.fileOrdine || p.ordiniCategoria?.[g.categoria]?.flagMateriale)
         .map((g) => ({
           categoria: g.categoria,
           stato: p.ordiniCategoria?.[g.categoria]?.stato || "Da ordinare",
@@ -1293,6 +1331,8 @@ export default function App() {
     return {
       cliente: { nome: p.cliente.nome, indirizzo: p.cliente.indirizzo },
       noteSopralluogo: p.noteSopralluogo || "",
+      modoSopralluogo: p.modoSopralluogo || "digitale",
+      allegati: p.allegati || [],
       vani: p.vani,
       cantiere: p.cantiere,
       collaudo: p.collaudo,
@@ -1546,12 +1586,12 @@ export default function App() {
             {tab === "preventivo" && (
               <PreventivoTab cliente={progetto.cliente} mqPerCategoria={mqPerCategoria} prezziMq={progetto.prezziMq} setPrezziMq={setPrezziMq} margine={progetto.margine} setMargine={setMargine} sconto={progetto.sconto} setSconto={setSconto} vociExtra={progetto.vociExtra} setVociExtra={setVociExtra} calcolo={calcoloPreventivo} codiceCliente={progetto.codiceCliente} preventivoCliente={progetto.preventivoCliente} onCondividi={condividiConCliente} onVerifica={verificaAccettazioneCliente} condivisioneStato={condivisioneStato} onStampaCliente={() => setPrintSoloVendita(true)} onSalvaSopralluogo={() => setOpenId(null)} preventivoUfficiale={progetto.preventivoUfficiale} setPreventivoUfficiale={setPreventivoUfficiale} modificheNonCondivise={modificheNonCondivise} />
             )}
-            {confermato && tab === "ordine" && <OrdineTab vani={progetto.vani} cliente={progetto.cliente} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onStampaCategoria={setPrintFiltro} vociOrdineExtra={progetto.vociOrdineExtra} setVociOrdineExtra={setVociOrdineExtra} onSalva={() => setOpenId(null)} />}
+            {confermato && tab === "ordine" && <OrdineTab vani={progetto.vani} cliente={progetto.cliente} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onStampaCategoria={setPrintFiltro} vociOrdineExtra={progetto.vociOrdineExtra} setVociOrdineExtra={setVociOrdineExtra} onSalva={() => setOpenId(null)} modoSopralluogo={progetto.modoSopralluogo} />}
             {confermato && tab === "materiali" && <MaterialiTab vani={progetto.vani} ordiniCategoria={progetto.ordiniCategoria} setOrdiniCategoria={setOrdiniCategoria} onSalva={() => setOpenId(null)} />}
-            {confermato && tab === "cantiere" && <CantiereTab vani={progetto.vani} setVani={setVani} cantiere={progetto.cantiere} setCantiere={setCantiere} collaudo={progetto.collaudo} setCollaudo={setCollaudo} onSalva={() => setOpenId(null)} onStampaCollaudo={() => setPrintSoloCollaudo(true)} onStampaRiepilogo={() => setPrintSoloRiepilogo(true)} onLavoroCompletato={() => toggleCompletatoSeNonGia(progetto.id)} codicePosatori={progetto.codicePosatori} onCondividiPosatori={condividiConPosatori} onVerificaPosatori={verificaAggiornamentiPosatori} sincronizzazionePosatoriStato={sincronizzazionePosatoriStato} />}
+            {confermato && tab === "cantiere" && <CantiereTab vani={progetto.vani} setVani={setVani} cantiere={progetto.cantiere} setCantiere={setCantiere} collaudo={progetto.collaudo} setCollaudo={setCollaudo} onSalva={() => setOpenId(null)} onStampaCollaudo={() => setPrintSoloCollaudo(true)} onStampaRiepilogo={() => setPrintSoloRiepilogo(true)} onLavoroCompletato={() => toggleCompletatoSeNonGia(progetto.id)} codicePosatori={progetto.codicePosatori} onCondividiPosatori={condividiConPosatori} onVerificaPosatori={verificaAggiornamentiPosatori} sincronizzazionePosatoriStato={sincronizzazionePosatoriStato} modoSopralluogo={progetto.modoSopralluogo} allegati={progetto.allegati} noteSopralluogo={progetto.noteSopralluogo} />}
           </main>
 
-          <PrintDoc tab={tab} cliente={progetto.cliente} vani={progetto.vani} ordiniCategoria={progetto.ordiniCategoria} vociOrdineExtra={progetto.vociOrdineExtra} mqPerCategoria={mqPerCategoria} prezziMq={progetto.prezziMq} vociExtra={progetto.vociExtra} margine={progetto.margine} sconto={progetto.sconto} calcolo={calcoloPreventivo} totale={totale} cantiere={progetto.cantiere} collaudo={progetto.collaudo} soloCategoria={printFiltro} soloVendita={printSoloVendita} soloCollaudo={printSoloCollaudo} soloRiepilogo={printSoloRiepilogo} />
+          <PrintDoc tab={tab} cliente={progetto.cliente} vani={progetto.vani} ordiniCategoria={progetto.ordiniCategoria} vociOrdineExtra={progetto.vociOrdineExtra} mqPerCategoria={mqPerCategoria} prezziMq={progetto.prezziMq} vociExtra={progetto.vociExtra} margine={progetto.margine} sconto={progetto.sconto} calcolo={calcoloPreventivo} totale={totale} cantiere={progetto.cantiere} collaudo={progetto.collaudo} soloCategoria={printFiltro} soloVendita={printSoloVendita} soloCollaudo={printSoloCollaudo} soloRiepilogo={printSoloRiepilogo} modoSopralluogo={progetto.modoSopralluogo} allegati={progetto.allegati} noteSopralluogo={progetto.noteSopralluogo} />
         </>
       )}
     </div>
@@ -2054,7 +2094,7 @@ function SopralluogoTab({ cliente, setCliente, vani, editing, setEditing, saveVa
                   {a.immagine ? (
                     <img src={a.dati} alt={a.nome} style={{ width: 70, height: 70, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }} />
                   ) : (
-                    <a href={a.dati} download={a.nome} style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: 70, height: 70, borderRadius: 6, border: `1px solid ${C.border}`, color: C.textDim, textDecoration: "none" }}>
+                    <a href="#" onClick={(e) => { e.preventDefault(); apriAllegato(a); }} style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: 70, height: 70, borderRadius: 6, border: `1px solid ${C.border}`, color: C.textDim, textDecoration: "none", cursor: "pointer" }}>
                       <ImagePlus size={20} />
                     </a>
                   )}
@@ -2198,7 +2238,7 @@ function SopralluogoTab({ cliente, setCliente, vani, editing, setEditing, saveVa
                   {a.immagine ? (
                     <img src={a.dati} alt={a.nome} style={{ width: 70, height: 70, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }} />
                   ) : (
-                    <a href={a.dati} download={a.nome} style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: 70, height: 70, borderRadius: 6, border: `1px solid ${C.border}`, color: C.textDim, textDecoration: "none" }}>
+                    <a href="#" onClick={(e) => { e.preventDefault(); apriAllegato(a); }} style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: 70, height: 70, borderRadius: 6, border: `1px solid ${C.border}`, color: C.textDim, textDecoration: "none", cursor: "pointer" }}>
                       <ImagePlus size={20} />
                     </a>
                   )}
@@ -2686,7 +2726,7 @@ function PreventivoTab({ cliente, mqPerCategoria, prezziMq, setPrezziMq, margine
               <div style={{ fontSize: 13 }}>{preventivoUfficiale.nome}</div>
               <div style={{ fontSize: 11, color: C.textDim }}>Caricato il {preventivoUfficiale.caricatoIl}</div>
             </div>
-            <a href={preventivoUfficiale.dati} download={preventivoUfficiale.nome} style={{ background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12, textDecoration: "none" }}>
+            <a href="#" onClick={(e) => { e.preventDefault(); apriAllegato(preventivoUfficiale); }} style={{ background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12, textDecoration: "none" }}>
               Apri / Scarica
             </a>
             <label style={{ background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
@@ -2814,7 +2854,7 @@ function buildMailtoOrdine(sec, cliente, ord, vociCategoria) {
   return `mailto:?subject=${subject}&body=${encodeURIComponent(corpo)}`;
 }
 
-function OrdineTab({ vani, cliente, ordiniCategoria, setOrdiniCategoria, onStampaCategoria, vociOrdineExtra, setVociOrdineExtra, onSalva }) {
+function OrdineTab({ vani, cliente, ordiniCategoria, setOrdiniCategoria, onStampaCategoria, vociOrdineExtra, setVociOrdineExtra, onSalva, modoSopralluogo }) {
   const sections = buildOrdineSections(vani);
   const [caricandoFile, setCaricandoFile] = useState(null); // categoria in caricamento
   function addVoceExtra(categoria) {
@@ -2856,7 +2896,7 @@ function OrdineTab({ vani, cliente, ordiniCategoria, setOrdiniCategoria, onStamp
           <section key={sec.key}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
               <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", color: C.textDim, margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
-                {sec.title} <span style={{ color: C.brass, fontFamily: "IBM Plex Mono", fontSize: 11 }}>({sec.items.length})</span>
+                {sec.title} {modoSopralluogo !== "cartaceo" && <span style={{ color: C.brass, fontFamily: "IBM Plex Mono", fontSize: 11 }}>({sec.items.length})</span>}
               </h3>
               {sec.items.length > 0 && (
                 <div style={{ display: "flex", gap: 6 }}>
@@ -2870,7 +2910,7 @@ function OrdineTab({ vani, cliente, ordiniCategoria, setOrdiniCategoria, onStamp
               {ordiniCategoria?.[sec.categoria]?.fileOrdine ? (
                 <div style={{ display: "flex", alignItems: "center", gap: 8, background: C.surface2, border: `1px solid ${C.border}`, borderRadius: 6, padding: "6px 10px", fontSize: 11 }}>
                   <FileText size={13} color={C.brass} />
-                  <a href={ordiniCategoria[sec.categoria].fileOrdine.dati} download={ordiniCategoria[sec.categoria].fileOrdine.nome} style={{ color: C.text, textDecoration: "underline" }}>
+                  <a href="#" onClick={(e) => { e.preventDefault(); apriAllegato(ordiniCategoria[sec.categoria].fileOrdine); }} style={{ color: C.text, textDecoration: "underline", cursor: "pointer" }}>
                     {ordiniCategoria[sec.categoria].fileOrdine.nome}
                   </a>
                   <span style={{ color: C.textDim }}>caricato il {ordiniCategoria[sec.categoria].fileOrdine.caricatoIl}</span>
@@ -2883,44 +2923,48 @@ function OrdineTab({ vani, cliente, ordiniCategoria, setOrdiniCategoria, onStamp
                 </label>
               )}
             </div>
-            {sec.items.length === 0 ? (
-              <div style={{ color: C.textDim, fontSize: 12, padding: 14, border: `1px dashed ${C.border}`, borderRadius: 8 }}>Nessun elemento in questa categoria.</div>
-            ) : (
-              <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-                  <thead>
-                    <tr style={{ background: C.surface2, textAlign: "left" }}>
-                      {sec.columns.map(([label]) => <th key={label} style={th}>{label}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sec.items.map((v) => (
-                      <tr key={v.id} style={{ borderTop: `1px solid ${C.border}` }}>
-                        {sec.columns.map(([label, fn]) => <td key={label} style={td}>{fn(v)}</td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            {modoSopralluogo !== "cartaceo" && (
+              <>
+                {sec.items.length === 0 ? (
+                  <div style={{ color: C.textDim, fontSize: 12, padding: 14, border: `1px dashed ${C.border}`, borderRadius: 8 }}>Nessun elemento in questa categoria.</div>
+                ) : (
+                  <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                      <thead>
+                        <tr style={{ background: C.surface2, textAlign: "left" }}>
+                          {sec.columns.map(([label]) => <th key={label} style={th}>{label}</th>)}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {sec.items.map((v) => (
+                          <tr key={v.id} style={{ borderTop: `1px solid ${C.border}` }}>
+                            {sec.columns.map(([label, fn]) => <td key={label} style={td}>{fn(v)}</td>)}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
 
-            <div style={{ marginTop: 8 }}>
-              {vociCategoria.length > 0 && (
-                <div style={{ display: "grid", gap: 6, marginBottom: 8 }}>
-                  {vociCategoria.map((v) => (
-                    <div key={v.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                      <input style={{ ...inputStyle, flex: 2, minWidth: 140, padding: "6px 10px" }} value={v.descrizione} onChange={(e) => updVoceExtra(v.id, { descrizione: e.target.value })} placeholder={`Es. Coprifili per ${sec.title.toLowerCase()}`} />
-                      <input style={{ ...inputStyle, width: 90, padding: "6px 10px" }} value={v.quantita} onChange={(e) => updVoceExtra(v.id, { quantita: e.target.value })} placeholder="Quantità" />
-                      <input style={{ ...inputStyle, flex: 1, minWidth: 120, padding: "6px 10px" }} value={v.note} onChange={(e) => updVoceExtra(v.id, { note: e.target.value })} placeholder="Note" />
-                      <button onClick={() => removeVoceExtra(v.id)} style={{ background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "7px", cursor: "pointer" }}><Trash2 size={12} /></button>
+                <div style={{ marginTop: 8 }}>
+                  {vociCategoria.length > 0 && (
+                    <div style={{ display: "grid", gap: 6, marginBottom: 8 }}>
+                      {vociCategoria.map((v) => (
+                        <div key={v.id} style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                          <input style={{ ...inputStyle, flex: 2, minWidth: 140, padding: "6px 10px" }} value={v.descrizione} onChange={(e) => updVoceExtra(v.id, { descrizione: e.target.value })} placeholder={`Es. Coprifili per ${sec.title.toLowerCase()}`} />
+                          <input style={{ ...inputStyle, width: 90, padding: "6px 10px" }} value={v.quantita} onChange={(e) => updVoceExtra(v.id, { quantita: e.target.value })} placeholder="Quantità" />
+                          <input style={{ ...inputStyle, flex: 1, minWidth: 120, padding: "6px 10px" }} value={v.note} onChange={(e) => updVoceExtra(v.id, { note: e.target.value })} placeholder="Note" />
+                          <button onClick={() => removeVoceExtra(v.id)} style={{ background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "7px", cursor: "pointer" }}><Trash2 size={12} /></button>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
+                  <button onClick={() => addVoceExtra(sec.categoria)} style={{ display: "flex", alignItems: "center", gap: 5, background: "none", border: `1px dashed ${C.border}`, color: C.textDim, borderRadius: 6, padding: "6px 10px", cursor: "pointer", fontSize: 11 }}>
+                    <Plus size={12} /> Aggiungi voce a {sec.title.toLowerCase()}
+                  </button>
                 </div>
-              )}
-              <button onClick={() => addVoceExtra(sec.categoria)} style={{ display: "flex", alignItems: "center", gap: 5, background: "none", border: `1px dashed ${C.border}`, color: C.textDim, borderRadius: 6, padding: "6px 10px", cursor: "pointer", fontSize: 11 }}>
-                <Plus size={12} /> Aggiungi voce a {sec.title.toLowerCase()}
-              </button>
-            </div>
+              </>
+            )}
           </section>
         );
       })}
@@ -2956,9 +3000,15 @@ function MaterialiTab({ vani, ordiniCategoria, setOrdiniCategoria, onSalva }) {
         const fileOrdine = ord.fileOrdine;
         return (
           <section key={g.categoria}>
-            <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", color: C.textDim, margin: "0 0 8px", display: "flex", alignItems: "center", gap: 8 }}>
-              {g.categoria} <span style={{ color: C.brass, fontFamily: "IBM Plex Mono", fontSize: 11 }}>({g.items.length})</span>
-            </h3>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+              <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", color: C.textDim, margin: 0, display: "flex", alignItems: "center", gap: 8 }}>
+                {g.categoria} <span style={{ color: C.brass, fontFamily: "IBM Plex Mono", fontSize: 11 }}>({g.items.length})</span>
+              </h3>
+              <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 11, color: C.textDim, cursor: "pointer" }}>
+                <input type="checkbox" checked={!!ord.flagMateriale} onChange={(e) => updOrdine(g.categoria, { flagMateriale: e.target.checked })} />
+                Materiale da ordinare in questa categoria
+              </label>
+            </div>
             <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: "hidden" }}>
               <div style={{ background: C.surface2, padding: 12, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, borderBottom: `1px solid ${C.border}` }}>
                 <Field label="Fornitore">
@@ -2997,7 +3047,7 @@ function MaterialiTab({ vani, ordiniCategoria, setOrdiniCategoria, onSalva }) {
                 // sopralluogo cartaceo: mostriamo il file caricato in Ordine fornitore
                 <div style={{ padding: 14, display: "flex", alignItems: "center", gap: 10 }}>
                   <FileText size={16} color={C.brass} />
-                  <a href={fileOrdine.dati} download={fileOrdine.nome} style={{ color: C.text, fontSize: 13, textDecoration: "underline" }}>{fileOrdine.nome}</a>
+                  <a href="#" onClick={(e) => { e.preventDefault(); apriAllegato(fileOrdine); }} style={{ color: C.text, fontSize: 13, textDecoration: "underline", cursor: "pointer" }}>{fileOrdine.nome}</a>
                   <span style={{ fontSize: 11, color: C.textDim }}>caricato il {fileOrdine.caricatoIl}</span>
                 </div>
               ) : (
@@ -3028,9 +3078,9 @@ function statoMaterialiAggregato(ordiniCategoria) {
   if (stati.some((s) => s === "Ordinato" || s === "Consegnato")) return "Ordinato";
   return "Da ordinare";
 }
-// true se ALMENO UNA categoria con materiali reali (dati digitali o file caricato) è ancora ferma a "Da ordinare"
+// true se ALMENO UNA categoria con materiali reali (dati digitali, file caricato o flag manuale) è ancora ferma a "Da ordinare"
 function haCategorieDaOrdinare(p) {
-  const gruppi = buildOrdineSections(p.vani || []).filter((g) => g.items.length > 0 || p.ordiniCategoria?.[g.categoria]?.fileOrdine);
+  const gruppi = buildOrdineSections(p.vani || []).filter((g) => g.items.length > 0 || p.ordiniCategoria?.[g.categoria]?.fileOrdine || p.ordiniCategoria?.[g.categoria]?.flagMateriale);
   if (gruppi.length === 0) return false;
   return gruppi.some((g) => {
     const stato = p.ordiniCategoria?.[g.categoria]?.stato;
@@ -3053,7 +3103,7 @@ function categorieDiVano(v) {
   return cats;
 }
 
-function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollaudo, onSalva, onStampaCollaudo, onStampaRiepilogo, onLavoroCompletato, codicePosatori, onCondividiPosatori, onVerificaPosatori, sincronizzazionePosatoriStato }) {
+function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollaudo, onSalva, onStampaCollaudo, onStampaRiepilogo, onLavoroCompletato, codicePosatori, onCondividiPosatori, onVerificaPosatori, sincronizzazionePosatoriStato, modoSopralluogo, allegati, noteSopralluogo }) {
   const [mostraRiepilogo, setMostraRiepilogo] = useState(false);
   function handleAggiornaAgenda() {
     setCantiere({ agendaAggiornataIl: new Date().toISOString().slice(0, 10) });
@@ -3170,9 +3220,69 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
             </button>
           </div>
         </div>
-        <div style={{ fontSize: 11, color: C.textDim, marginTop: 8 }}>Tutti i dettagli raccolti al sopralluogo, posizione per posizione — colori, vetro, ferramenta, accessori.</div>
+        <div style={{ fontSize: 11, color: C.textDim, marginTop: 8 }}>
+          {modoSopralluogo === "cartaceo"
+            ? "Sopralluogo cartaceo: foto del quaderno di posa, foto dei singoli fori, note generali."
+            : "Tutti i dettagli raccolti al sopralluogo, posizione per posizione — colori, vetro, ferramenta, accessori."}
+        </div>
 
-        {mostraRiepilogo && (
+        {mostraRiepilogo && modoSopralluogo === "cartaceo" && (
+          <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 16 }}>
+            {noteSopralluogo && (
+              <div>
+                <div style={{ fontFamily: "Oswald", fontSize: 12, textTransform: "uppercase", color: C.brass, marginBottom: 6 }}>Note generali sopralluogo</div>
+                <div style={{ fontSize: 13, color: C.text, whiteSpace: "pre-wrap" }}>{noteSopralluogo}</div>
+              </div>
+            )}
+
+            <div>
+              <div style={{ fontFamily: "Oswald", fontSize: 12, textTransform: "uppercase", color: C.brass, marginBottom: 6 }}>Quaderno di posa cartaceo</div>
+              {(allegati || []).length === 0 ? (
+                <div style={{ fontSize: 12, color: C.textDim }}>Nessuna foto del quaderno caricata.</div>
+              ) : (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {allegati.map((a) => (
+                    <a key={a.id} href="#" onClick={(e) => { e.preventDefault(); apriAllegato(a); }} style={{ cursor: "pointer" }}>
+                      {a.immagine ? (
+                        <img src={a.dati} alt={a.nome} style={{ width: 90, height: 90, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }} />
+                      ) : (
+                        <div style={{ width: 90, height: 90, borderRadius: 6, border: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "center", color: C.textDim }}>
+                          <FileText size={22} />
+                        </div>
+                      )}
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <div style={{ fontFamily: "Oswald", fontSize: 12, textTransform: "uppercase", color: C.brass, marginBottom: 6 }}>Foto fori</div>
+              {vani.length === 0 ? (
+                <div style={{ fontSize: 12, color: C.textDim }}>Nessun foro rilevato.</div>
+              ) : (
+                <div style={{ display: "grid", gap: 10 }}>
+                  {vani.map((v) => (
+                    <div key={v.id}>
+                      <div style={{ fontFamily: "Oswald", fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{v.numero || "—"}</div>
+                      {(v.foto || []).length === 0 ? (
+                        <div style={{ fontSize: 12, color: C.textDim }}>Nessuna foto.</div>
+                      ) : (
+                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                          {v.foto.map((f, i) => (
+                            <img key={i} src={f} alt="" style={{ width: 90, height: 90, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {mostraRiepilogo && modoSopralluogo !== "cartaceo" && (
           vani.length === 0 ? (
             <div style={{ color: C.textDim, fontSize: 12, marginTop: 12 }}>Nessuna posizione da riepilogare.</div>
           ) : (
@@ -3429,7 +3539,7 @@ function SignaturePad({ value, onChange }) {
 // ---------- Print doc (semplice, condiviso) ----------
 
 // ---------- Print doc (semplice, condiviso) ----------
-function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerCategoria, prezziMq, vociExtra, margine, sconto, calcolo, totale, cantiere, collaudo, soloCategoria, soloVendita, soloCollaudo, soloRiepilogo }) {
+function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerCategoria, prezziMq, vociExtra, margine, sconto, calcolo, totale, cantiere, collaudo, soloCategoria, soloVendita, soloCollaudo, soloRiepilogo, modoSopralluogo, allegati, noteSopralluogo }) {
   const titles = {
     preventivo: soloVendita ? "PREVENTIVO CLIENTE" : "PREVENTIVO ISTANTANEO",
     ordine: "ORDINE FORNITORE",
@@ -3606,7 +3716,44 @@ function PrintDoc({ tab, cliente, vani, ordiniCategoria, vociOrdineExtra, mqPerC
         </table>
       )}
 
-      {tab === "cantiere" && soloRiepilogo && (
+      {tab === "cantiere" && soloRiepilogo && modoSopralluogo === "cartaceo" && (
+        <div style={{ marginTop: 16 }}>
+          <h2 style={{ fontFamily: "Oswald" }}>Scheda riepilogo sopralluogo</h2>
+          {noteSopralluogo && (
+            <div style={{ marginTop: 10 }}>
+              <h3 style={{ fontFamily: "Oswald", margin: "0 0 4px" }}>Note generali sopralluogo</h3>
+              <p style={{ fontSize: 12, margin: 0, whiteSpace: "pre-wrap" }}>{noteSopralluogo}</p>
+            </div>
+          )}
+          <h3 style={{ fontFamily: "Oswald", marginTop: 16, marginBottom: 6 }}>Quaderno di posa cartaceo</h3>
+          {(allegati || []).length === 0 ? (
+            <p style={{ fontSize: 12 }}>Nessuna foto caricata.</p>
+          ) : (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {allegati.filter((a) => a.immagine).map((a, i) => (
+                <img key={i} src={a.dati} alt="" style={{ width: 110, height: 110, objectFit: "cover", borderRadius: 4 }} />
+              ))}
+            </div>
+          )}
+          <h3 style={{ fontFamily: "Oswald", marginTop: 16, marginBottom: 6 }}>Foto fori</h3>
+          {vani.map((v) => (
+            <div key={v.id} style={{ marginTop: 10, breakInside: "avoid" }}>
+              <p style={{ fontSize: 13, fontWeight: 700, margin: "0 0 4px" }}>{v.numero || "—"}</p>
+              {(v.foto || []).length === 0 ? (
+                <p style={{ fontSize: 12, margin: 0 }}>Nessuna foto.</p>
+              ) : (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {v.foto.map((f, i) => (
+                    <img key={i} src={f} alt="" style={{ width: 110, height: 110, objectFit: "cover", borderRadius: 4 }} />
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {tab === "cantiere" && soloRiepilogo && modoSopralluogo !== "cartaceo" && (
         <div style={{ marginTop: 16 }}>
           <h2 style={{ fontFamily: "Oswald" }}>Scheda riepilogo sopralluogo</h2>
           {vani.map((v) => (
