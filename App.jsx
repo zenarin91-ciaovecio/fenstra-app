@@ -326,6 +326,12 @@ async function apriPdfDaStampa() {
   const finestra = window.open("", "_blank");
   const nodo = document.querySelector(".print-area");
   if (!nodo) { if (finestra) finestra.close(); return; }
+  // il contenuto stampabile è "display: none" finché non si stampa davvero: va reso
+  // visibile un istante per poterlo fotografare, poi si rimette come stava
+  const stileOriginale = { display: nodo.style.display, background: nodo.style.background, color: nodo.style.color };
+  nodo.style.display = "block";
+  nodo.style.background = "#ffffff";
+  nodo.style.color = "#111111";
   try {
     const canvas = await html2canvas(nodo, { scale: 2, backgroundColor: "#ffffff", useCORS: true });
     const pdf = new jsPDF({ unit: "pt", format: "a4" });
@@ -359,6 +365,10 @@ async function apriPdfDaStampa() {
     }
   } catch (e) {
     if (finestra && !finestra.closed) finestra.close();
+  } finally {
+    nodo.style.display = stileOriginale.display;
+    nodo.style.background = stileOriginale.background;
+    nodo.style.color = stileOriginale.color;
   }
 }
 
@@ -1278,9 +1288,7 @@ export default function App() {
   const [printFiltro, setPrintFiltro] = useState(null);
   useEffect(() => {
     if (printFiltro) {
-      const t = setTimeout(() => apriPdfDaStampa(), 60);
-      const reset = () => setPrintFiltro(null);
-      window.addEventListener("afterprint", reset, { once: true });
+      const t = setTimeout(() => { apriPdfDaStampa().finally(() => setPrintFiltro(null)); }, 60);
       return () => clearTimeout(t);
     }
   }, [printFiltro]);
@@ -1288,9 +1296,7 @@ export default function App() {
   const [printSoloVendita, setPrintSoloVendita] = useState(false);
   useEffect(() => {
     if (printSoloVendita) {
-      const t = setTimeout(() => apriPdfDaStampa(), 60);
-      const reset = () => setPrintSoloVendita(false);
-      window.addEventListener("afterprint", reset, { once: true });
+      const t = setTimeout(() => { apriPdfDaStampa().finally(() => setPrintSoloVendita(false)); }, 60);
       return () => clearTimeout(t);
     }
   }, [printSoloVendita]);
@@ -1298,9 +1304,7 @@ export default function App() {
   const [printSoloCollaudo, setPrintSoloCollaudo] = useState(false);
   useEffect(() => {
     if (printSoloCollaudo) {
-      const t = setTimeout(() => apriPdfDaStampa(), 60);
-      const reset = () => setPrintSoloCollaudo(false);
-      window.addEventListener("afterprint", reset, { once: true });
+      const t = setTimeout(() => { apriPdfDaStampa().finally(() => setPrintSoloCollaudo(false)); }, 60);
       return () => clearTimeout(t);
     }
   }, [printSoloCollaudo]);
