@@ -3114,14 +3114,14 @@ function categorieDiVano(v) {
 function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollaudo, onSalva, onStampaCollaudo, onStampaRiepilogo, onLavoroCompletato, codicePosatori, onCondividiPosatori, onVerificaPosatori, sincronizzazionePosatoriStato, modoSopralluogo, allegati, noteSopralluogo }) {
   const [mostraRiepilogo, setMostraRiepilogo] = useState(false);
   const [caricandoFotoForo, setCaricandoFotoForo] = useState(null);
-  function nuovoForoCartaceo() {
+  function nuovoForoManuale() {
     setVani((prev) => [...prev, { ...emptyVano(), numero: `Foro ${prev.length + 1}` }]);
   }
-  function rimuoviForoCartaceo(id) {
+  function rimuoviForoManuale(id) {
     if (!window.confirm("Eliminare questo foro e le sue foto?")) return;
     setVani((prev) => prev.filter((v) => v.id !== id));
   }
-  async function handleFotoForoCartaceo(id, files) {
+  async function handleFotoForoManuale(id, files) {
     setCaricandoFotoForo(id);
     try {
       const nuove = await Promise.all(Array.from(files).map((f) => compressImage(f)));
@@ -3130,10 +3130,10 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
       setCaricandoFotoForo(null);
     }
   }
-  function rimuoviFotoForoCartaceo(id, idx) {
+  function rimuoviFotoForoManuale(id, idx) {
     setVani((prev) => prev.map((v) => (v.id === id ? { ...v, foto: v.foto.filter((_, i) => i !== idx) } : v)));
   }
-  function aggiornaNoteForoCartaceo(id, note) {
+  function aggiornaNoteForoManuale(id, note) {
     setVani((prev) => prev.map((v) => (v.id === id ? { ...v, note } : v)));
   }
   function handleAggiornaAgenda() {
@@ -3240,7 +3240,12 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
       <section style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 10, padding: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
           <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", color: C.brass, margin: 0 }}>Scheda riepilogo sopralluogo</h3>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {mostraRiepilogo && (
+              <button onClick={nuovoForoManuale} style={{ display: "flex", alignItems: "center", gap: 6, background: C.brass, border: "none", color: C.bg, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12, fontFamily: "Oswald", fontWeight: 600 }} title="Aggiungi un foro nel caso sia stato dimenticato al sopralluogo">
+                <Plus size={14} /> Aggiungi foro
+              </button>
+            )}
             {onStampaRiepilogo && (
               <button onClick={onStampaRiepilogo} style={{ display: "flex", alignItems: "center", gap: 6, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12 }}>
                 <Printer size={14} /> Apri PDF
@@ -3288,27 +3293,22 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
             </div>
 
             <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                <div style={{ fontFamily: "Oswald", fontSize: 12, textTransform: "uppercase", color: C.brass }}>Foto fori</div>
-                <button onClick={nuovoForoCartaceo} style={{ display: "flex", alignItems: "center", gap: 5, background: C.surface2, border: `1px solid ${C.border}`, color: C.text, borderRadius: 6, padding: "6px 10px", cursor: "pointer", fontSize: 11 }}>
-                  <Plus size={12} /> Aggiungi foro
-                </button>
-              </div>
+              <div style={{ fontFamily: "Oswald", fontSize: 12, textTransform: "uppercase", color: C.brass, marginBottom: 6 }}>Foto fori</div>
               {vani.length === 0 ? (
-                <div style={{ fontSize: 12, color: C.textDim }}>Nessun foro ancora. Aggiungine uno con "Aggiungi foro".</div>
+                <div style={{ fontSize: 12, color: C.textDim }}>Nessun foro ancora. Aggiungine uno con "Aggiungi foro" qui sopra.</div>
               ) : (
                 <div style={{ display: "grid", gap: 10 }}>
                   {vani.map((v) => (
                     <div key={v.id} style={{ border: `1px solid ${C.border}`, borderRadius: 8, padding: 10 }}>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                         <div style={{ fontFamily: "Oswald", fontSize: 13, fontWeight: 600 }}>{v.numero || "—"}</div>
-                        <button onClick={() => rimuoviForoCartaceo(v.id)} style={{ background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "5px 7px", cursor: "pointer" }}><Trash2 size={12} /></button>
+                        <button onClick={() => rimuoviForoManuale(v.id)} style={{ background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "5px 7px", cursor: "pointer" }}><Trash2 size={12} /></button>
                       </div>
                       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
                         {(v.foto || []).map((f, i) => (
                           <div key={i} style={{ position: "relative", width: 90, height: 90 }}>
                             <img src={f} alt="" style={{ width: 90, height: 90, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }} />
-                            <button onClick={() => rimuoviFotoForoCartaceo(v.id, i)} style={{ position: "absolute", top: -6, right: -6, background: C.red, border: "none", borderRadius: "50%", width: 18, height: 18, color: "white", cursor: "pointer", fontSize: 11, lineHeight: "18px" }}>×</button>
+                            <button onClick={() => rimuoviFotoForoManuale(v.id, i)} style={{ position: "absolute", top: -6, right: -6, background: C.red, border: "none", borderRadius: "50%", width: 18, height: 18, color: "white", cursor: "pointer", fontSize: 11, lineHeight: "18px" }}>×</button>
                           </div>
                         ))}
                         <label style={{
@@ -3317,12 +3317,12 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
                         }}>
                           {caricandoFotoForo === v.id ? <Loader2 size={16} /> : <Camera size={18} />}
                           <span style={{ fontSize: 9 }}>Foto</span>
-                          <input type="file" accept="image/*" multiple capture="environment" onChange={(e) => { handleFotoForoCartaceo(v.id, e.target.files); e.target.value = ""; }} style={{ display: "none" }} />
+                          <input type="file" accept="image/*" multiple capture="environment" onChange={(e) => { handleFotoForoManuale(v.id, e.target.files); e.target.value = ""; }} style={{ display: "none" }} />
                         </label>
                       </div>
                       <input
                         value={v.note || ""}
-                        onChange={(e) => aggiornaNoteForoCartaceo(v.id, e.target.value)}
+                        onChange={(e) => aggiornaNoteForoManuale(v.id, e.target.value)}
                         placeholder="Nota su questo foro..."
                         style={{ ...inputStyle, fontSize: 12, padding: "6px 10px" }}
                       />
@@ -3380,13 +3380,22 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
                       </div>
                     )}
 
-                    {v.foto?.length > 0 && (
-                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-                        {v.foto.map((f, i) => (
-                          <img key={i} src={f} alt="" style={{ width: 50, height: 50, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }} />
-                        ))}
-                      </div>
-                    )}
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
+                      {(v.foto || []).map((f, i) => (
+                        <div key={i} style={{ position: "relative", width: 50, height: 50 }}>
+                          <img src={f} alt="" style={{ width: 50, height: 50, objectFit: "cover", borderRadius: 6, border: `1px solid ${C.border}` }} />
+                          <button onClick={() => rimuoviFotoForoManuale(v.id, i)} style={{ position: "absolute", top: -5, right: -5, background: C.red, border: "none", borderRadius: "50%", width: 14, height: 14, color: "white", cursor: "pointer", fontSize: 9, lineHeight: "14px" }}>×</button>
+                        </div>
+                      ))}
+                      <label style={{
+                        width: 50, height: 50, border: `1px dashed ${C.brass}`, borderRadius: 6, display: "flex",
+                        alignItems: "center", justifyContent: "center", cursor: "pointer", color: C.brass,
+                      }}>
+                        {caricandoFotoForo === v.id ? <Loader2 size={13} /> : <Camera size={14} />}
+                        <input type="file" accept="image/*" multiple capture="environment" onChange={(e) => { handleFotoForoManuale(v.id, e.target.files); e.target.value = ""; }} style={{ display: "none" }} />
+                      </label>
+                      <button onClick={() => rimuoviForoManuale(v.id)} title="Elimina questo foro" style={{ background: "transparent", border: `1px solid ${C.red}`, color: C.red, borderRadius: 6, padding: "5px 7px", cursor: "pointer" }}><Trash2 size={12} /></button>
+                    </div>
                   </div>
                 </div>
               ))}
