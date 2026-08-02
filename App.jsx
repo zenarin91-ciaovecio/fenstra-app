@@ -724,6 +724,7 @@ function ClientPortal({ codice }) {
           </div>
         </section>
 
+        {((dati.preventivo && dati.preventivo.length > 0) || (dati.vociExtra && dati.vociExtra.length > 0)) && (
         <section>
           <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", color: C.brass, margin: "0 0 10px" }}>Preventivo</h3>
           <div style={{ border: `1px solid ${C.border}`, borderRadius: 10, overflow: "auto" }}>
@@ -762,6 +763,7 @@ function ClientPortal({ codice }) {
             Totale: € {(dati.totale || 0).toFixed(2)}
           </div>
         </section>
+        )}
 
         {dati.preventivoUfficiale && (
           <section>
@@ -1237,7 +1239,7 @@ export default function App() {
     return {
       cliente: { nome: p.cliente.nome, indirizzo: p.cliente.indirizzo },
       fori: p.vani.map((v) => ({ numero: v.numero, ambiente: v.ambiente, categorie: categorieDiVano(v) })),
-      preventivo: mqCat.filter((c) => c.count > 0).map((c) => ({
+      preventivo: mqCat.filter((c) => c.valore > 0).map((c) => ({
         label: c.label, count: c.count,
         valore: c.valore, unit: c.unit,
         prezzoUnitario: (parseFloat(p.prezziMq?.[c.categoria]) || 0) * (1 + margine),
@@ -3403,6 +3405,13 @@ function CantiereTab({ vani, setVani, cantiere, setCantiere, collaudo, setCollau
           )
         )}
       </section>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+        <h3 style={{ fontFamily: "Oswald", fontSize: 13, textTransform: "uppercase", letterSpacing: "0.03em", color: C.brass, margin: 0 }}>Fori in cantiere</h3>
+        <button onClick={nuovoForoManuale} style={{ display: "flex", alignItems: "center", gap: 6, background: C.brass, border: "none", color: C.bg, borderRadius: 6, padding: "8px 12px", cursor: "pointer", fontSize: 12, fontFamily: "Oswald", fontWeight: 600 }} title="Aggiungi un foro nel caso sia stato dimenticato al sopralluogo">
+          <Plus size={14} /> Aggiungi foro
+        </button>
+      </div>
 
       {vani.length === 0 ? (
         <div style={{ color: C.textDim, fontSize: 13, padding: 20, textAlign: "center", border: `1px dashed ${C.border}`, borderRadius: 10 }}>Nessun foro in cantiere.</div>
